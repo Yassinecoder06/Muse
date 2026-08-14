@@ -29,6 +29,7 @@ plugins:
       origins:
         - http://localhost:5173
         - http://127.0.0.1:5173
+        - https://m.example.com
         - https://muse.example.com
       methods: [GET, HEAD, PUT, PATCH, POST, DELETE, OPTIONS]
       # Supabase Auth JS sends x-supabase-api-version in addition to the
