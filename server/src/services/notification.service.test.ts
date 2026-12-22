@@ -11,6 +11,8 @@ test('events say how far away they are', () => {
   assert.equal(reminderMessage(event('2026-12-23T07:30:00Z', { location: 'Room 4' }), now).message, 'Starts in 1 h 30 min · Room 4')
   assert.equal(reminderMessage(event('2026-12-23T06:10:00Z'), now).message, 'Starts in 10 min')
   assert.equal(reminderMessage(event('2026-12-23T06:00:10Z'), now).message, 'Starting now')
+  // Sent a few seconds late: still the hour the owner asked for.
+  assert.equal(reminderMessage(event('2026-12-23T06:59:20Z'), now).message, 'Starts in 1 hour')
   assert.equal(reminderMessage(event('2026-12-25T06:00:00Z'), now).message, 'Starts in 2 days')
   assert.equal(reminderMessage(event('2026-12-23T05:50:00Z'), now).message, 'Started 10 min ago')
 })

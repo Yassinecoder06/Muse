@@ -52,8 +52,8 @@ export function reminderMessage(item: DueReminder, now = new Date()): { title: s
     const time = item.due_time ? ` at ${item.due_time.slice(0, 5)}` : ''
     return { title: item.title, message: item.due_date ? `Due ${item.due_date}${time}` : 'Task reminder' }
   }
-  // Relative wording needs no timezone.
-  const minutes = Math.round((new Date(item.start_time!).getTime() - now.getTime()) / 60_000)
+  // Relative wording needs no timezone. Rounded up, because sending always takes a few seconds.
+  const minutes = Math.ceil((new Date(item.start_time!).getTime() - now.getTime() - TICK_MS) / 60_000)
   const when = minutes > 0 ? `Starts in ${duration(minutes)}` : minutes === 0 ? 'Starting now' : `Started ${duration(-minutes)} ago`
   return { title: item.title, message: item.location ? `${when} · ${item.location}` : when }
 }
