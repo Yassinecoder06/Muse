@@ -4,16 +4,32 @@ import { env } from '../utils/env.js'
 import { encrypt } from '../utils/crypto.js'
 import { stripImages } from '../utils/images.js'
 import { collectionName, embeddingIdentity, embedFor } from './providers/router.js'
+import { providerRepository } from './providers/repository.js'
 import { notes } from './note.repository.js'
 import type { Note } from '../types/index.js'
 
 function pointId(id: string) { return id }
 
-// A chosen embedding model is used strictly: if it fails we report it rather
-// than fall back, because mixing two models' vectors in one index silently
-// breaks search. With no choice, Muse's original local-Ollama model is used.
-async function embedding(userId: string, text: string) {
-  return (await embedFor(userId, text)) ?? ai.generateEmbedding(text)
+// The embedding model chosen in Settings is used strictly: if it fails we
+// report it rather than fall back, because mixing two models' vectors in one
+// index silently breaks search. Null = no model chosen: notes are not indexed
+// and search matches keywords instead.
+async function embedding(userId: string, text: string): Promise<number[] | null> {
+  const { prefs } = await providerRepository.resolved(userId)
+  return prefs.embedding === 'builtin:default' ? ai.generateEmbedding(text) : embedFor(userId, text)
+}
+
+/** Ids of the notes sharing the most telling words with the question, best first. */
+export function keywordMatches(all: Pick<Note, 'id' | 'title' | 'content'>[], question: string, limit: number): string[] {
+  const words = (text: string) => new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 2))
+  const indexed = all.map(note => ({ id: note.id, title: words(note.title), body: words(stripImages(note.content)) }))
+  const scores = new Map<string, number>()
+  for (const word of words(question)) {
+    const hits = indexed.filter(note => note.title.has(word) || note.body.has(word))
+    // A word found in few notes says more than one found everywhere.
+    for (const note of hits) scores.set(note.id, (scores.get(note.id) ?? 0) + (note.title.has(word) ? 2 : 1) / hits.length)
+  }
+  return [...scores].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => id)
 }
 
 const userFilter = (userId: string) => ({ must: [{ key: 'userId', match: { value: userId } }] })
@@ -28,6 +44,7 @@ export const vectors = {
   async upsertVector(note: Note) {
     const collection = await this.collectionFor(note.user_id)
     const vector = await embedding(note.user_id, `${note.title}\n${note.summary || ''}\n${stripImages(note.content)}`)
+    if (!vector) return
     await ensureCollection(vector.length, collection)
     await qdrant.upsert(collection, { wait: true, points: [{ id: pointId(note.id), vector, payload: { userId: note.user_id, noteId: note.id, title: encrypt(note.user_id, note.title), summary: encrypt(note.user_id, note.summary || ''), tags: note.tags } }] })
   },
@@ -44,6 +61,7 @@ export const vectors = {
   async searchSimilarNotes(userId: string, question: string, limit = env.RAG_TOP_K) {
     const collection = await this.collectionFor(userId)
     const vector = await embedding(userId, question)
+    if (!vector) return keywordMatches(await notes.list(userId, 'all'), question, limit)
     await ensureCollection(vector.length, collection)
     const result = await qdrant.search(collection, { vector, limit, with_payload: true, filter: userFilter(userId) })
     return result.map(point => String((point.payload as Record<string, unknown>)?.noteId || '')).filter(Boolean)
@@ -57,6 +75,8 @@ export const vectors = {
    */
   async reindexUser(userId: string) {
     if (reindexStatus.get(userId)?.running) return
+    // No model chosen: keep the old index, there is nothing to rebuild it with.
+    if (!(await providerRepository.resolved(userId)).prefs.embedding) { reindexStatus.delete(userId); return }
     const collection = await this.collectionFor(userId)
     const status: ReindexStatus = { running: true, total: 0, done: 0, failed: 0, collection }
     reindexStatus.set(userId, status)

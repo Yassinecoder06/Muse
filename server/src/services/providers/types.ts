@@ -1,6 +1,6 @@
 // Bring-your-own AI providers: shared types.
 
-export const PROVIDER_KINDS = ['gemini', 'openai', 'anthropic', 'ollama_cloud', 'ollama_local', 'openai_compatible', 'anthropic_compatible'] as const
+export const PROVIDER_KINDS = ['openai_compatible', 'gemini', 'openai', 'anthropic', 'anthropic_compatible', 'ollama_local', 'ollama_cloud'] as const
 export type ProviderKind = (typeof PROVIDER_KINDS)[number]
 
 export type Capability = 'chat' | 'embedding' | 'tts' | 'stt'
@@ -41,7 +41,7 @@ export function parseRef(ref: string): { providerId: string; model: string } | n
 export const makeRef = (providerId: string, model: string) => `${providerId}:${model}`
 
 export const NEEDS_KEY: Record<ProviderKind, boolean> = {
-  gemini: true, openai: true, anthropic: true, ollama_cloud: true, ollama_local: false, openai_compatible: true, anthropic_compatible: true
+  gemini: true, openai: true, anthropic: true, ollama_cloud: true, ollama_local: false, openai_compatible: false, anthropic_compatible: true
 }
 
 export const DEFAULT_BASE_URL: Partial<Record<ProviderKind, string>> = {
@@ -57,6 +57,6 @@ export const KIND_LABEL: Record<ProviderKind, string> = {
   anthropic: 'Anthropic (Claude)',
   ollama_cloud: 'Ollama Cloud',
   ollama_local: 'Ollama (Local)',
-  openai_compatible: 'OpenAI-compatible',
+  openai_compatible: 'Local or custom server (OpenAI-compatible)',
   anthropic_compatible: 'Anthropic-compatible'
 }

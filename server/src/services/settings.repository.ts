@@ -74,15 +74,6 @@ export const settings = {
   async saveGeminiKey(userId: string, apiKey: string) { geminiCache.delete(userId); await rpc('gemini_api_key_save', { p_user_id: userId, p_api_key: apiKey }) },
   async deleteGeminiKey(userId: string) { geminiCache.delete(userId); await rpc('gemini_api_key_delete', { p_user_id: userId }) },
 
-  // --- Provider resolution ---
-  async getEffectiveAiKeys(userId: string): Promise<{ geminiKey: string | null; ollamaKey: string | null }> {
-    const [geminiKey, ollamaKey] = await Promise.all([
-      this.getGeminiKey(userId).catch(() => null),
-      this.getKey(userId).catch(() => null)
-    ])
-    return { geminiKey, ollamaKey }
-  },
-
   // --- Usage Logging & Retrieval ---
   async logAiUsage(data: AiUsageRecord): Promise<void> {
     try {

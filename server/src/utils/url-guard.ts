@@ -1,6 +1,7 @@
 import { URL } from 'url';
 import dns from 'dns/promises';
 import net from 'net';
+import { env } from './env.js';
 
 const PRIVATE_IPV4_RANGES = [
   /^127\./,
@@ -39,4 +40,33 @@ export async function assertSafeExternalUrl(rawUrl: string): Promise<URL> {
     throw new Error('DNS resolved to private IP (SSRF protection).');
   }
   return parsed;
+}
+
+// Addresses the owner types in Settings (AI servers, ntfy). Private addresses
+// are allowed on purpose (llama.cpp, LM Studio, vLLM or Ollama on the LAN), but
+// Muse's own internal services must not become reachable through this.
+const INTERNAL_HOSTS = new Set(['db', 'postgres', 'kong', 'rest', 'auth', 'realtime', 'storage', 'meta', 'studio', 'qdrant', 'server', 'nginx', 'supabase', 'mailer-templates', 'migrate']);
+
+const badUrl = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
+
+export function normalizeBaseUrl(raw: string | null | undefined, kind?: string): string | null {
+  if (!raw?.trim()) return null;
+  let url: URL;
+  try { url = new URL(raw.trim()); } catch { throw badUrl('That base URL is not a valid address.'); }
+  if (!['http:', 'https:'].includes(url.protocol)) throw badUrl('The address must start with http:// or https://.');
+  if (INTERNAL_HOSTS.has(url.hostname.toLowerCase())) throw badUrl('That address belongs to Muse itself.');
+  if (kind === 'openai_compatible') {
+    url.pathname = url.pathname.replace(/\/(chat\/completions|models)\/?$/, '');
+    if (url.pathname === '/') url.pathname = '/v1'; // every OpenAI-style server mounts its API there
+  }
+  return url.toString().replace(/\/+$/, '');
+}
+
+/** Inside Docker, "localhost" is Muse's own container; the owner means the host machine. */
+export function reachableUrl(raw: string, gateway = env.HOST_GATEWAY): string {
+  if (!raw || !gateway) return raw;
+  const url = new URL(raw);
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return raw;
+  url.hostname = gateway;
+  return url.toString().replace(/\/+$/, '');
 }
