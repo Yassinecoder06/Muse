@@ -93,9 +93,11 @@ most 50 characters. `Note` includes `tags` and `tasks` arrays. Specialized notes
 | Method | Path | Request | Response |
 | --- | --- | --- | --- |
 | GET | `/api/calendar/events` | `?start=&end=` | `CalendarEvent[]` |
-| POST | `/api/calendar/events` | `{ title, start_time, end_time?, all_day?, note_id? }` | 201 `CalendarEvent` |
+| POST | `/api/calendar/events` | `{ title, start_time, end_time?, all_day?, note_id?, reminder_minutes_before?, reminder_at? }` | 201 `CalendarEvent` |
 | PUT | `/api/calendar/events/:id` | Partial event object | `CalendarEvent` |
 | DELETE | `/api/calendar/events/:id` | — | 204 |
+| GET / PUT | `/api/notifications` | `{ enabled, server, hideText }` | `{ enabled, server, topic, hideText }` |
+| POST | `/api/notifications/test` | — | `{ ok }` |
 | POST | `/api/calendar/natural` | `{ text, note_id? }` | 201 parsed `CalendarEvent` |
 | GET | `/api/tasks` | `?completed=&note_id=` | `Task[]` |
 | POST | `/api/tasks` | `{ text, note_id?, due_date?, priority? }` | 201 `Task` |

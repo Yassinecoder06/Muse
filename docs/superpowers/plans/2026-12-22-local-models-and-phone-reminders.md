@@ -12,19 +12,19 @@
 5. A chosen local server that is down reports its own address, not "add a Gemini key".
 
 ## Tasks
-- [ ] 1. Addresses and discovery: `normalizeBaseUrl(raw, kind)`, `reachableUrl(url)` in
+- [x] 1. Addresses and discovery: `normalizeBaseUrl(raw, kind)`, `reachableUrl(url)` in
       `utils/url-guard.ts`; optional key; model classification. Tests: `url-guard.test.ts`,
       `providers.test.ts`.
-- [ ] 2. Remove the automatic Ollama chat fallback (`ai.service`, `agent.service`, jobs,
+- [x] 2. Remove the automatic Ollama chat fallback (`ai.service`, `agent.service`, jobs,
       controllers); `hasChatModel(userId, requested?)` in `providers/router.ts`.
-- [ ] 3. Embeddings optional: `keywordMatches(notes, question, limit)` in
+- [x] 3. Embeddings optional: `keywordMatches(notes, question, limit)` in
       `vector.service.ts`. Test: `vector.service.test.ts`.
-- [ ] 4. Migration 024: event reminder columns, `notification_settings`,
+- [x] 4. Migration 024: event reminder columns, `notification_settings`,
       `claim_due_reminders()`, carry over automatic embeddings.
-- [ ] 5. `resolveEventReminder(body, current)` in `calendar.controller.ts`; event tools.
+- [x] 5. `resolveEventReminder(body, current)` in `calendar.controller.ts`; event tools.
       Test: `calendar.reminder.test.ts`.
-- [ ] 6. `notification.service.ts` (settings, `sendPush`, `reminderMessage`, worker), routes,
+- [x] 6. `notification.service.ts` (settings, `sendPush`, `reminderMessage`, worker), routes,
       `rememberTimezone`. Test: `notification.service.test.ts`.
-- [ ] 7. Client: provider form, phone notification card, event reminder select, event alarms.
+- [x] 7. Client: provider form, phone notification card, event reminder select, event alarms.
 - [ ] 8. Docs, full test/build, migration run on a scratch database, deploy to the homelab
       (database backup first).

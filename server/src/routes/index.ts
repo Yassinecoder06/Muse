@@ -12,11 +12,13 @@ import * as voice from '../controllers/voice.controller.js'
 import * as templates from '../controllers/templates.controller.js'
 import * as providers from '../controllers/ai-providers.controller.js'
 import * as ownerAuth from '../controllers/owner.controller.js'
+import * as notifications from '../controllers/notifications.controller.js'
 import * as analytics from '../controllers/analytics.controller.js'
 import { requireAuth } from '../middleware/auth.js'
 import { apiLimiter, loginLimiter } from '../middleware/rate-limit.js'
 import { graph } from '../services/graph.service.js'
 import { mcpApiRouter } from '../mcp-auth/routes.js'
+import { rememberTimezone } from '../mcp-auth/index.js'
 
 export const router = Router()
 
@@ -33,6 +35,7 @@ router.delete('/auth/session', vault.logout)
 
 router.use(requireAuth)
 router.use(apiLimiter)
+router.use((req, _res, next) => { void rememberTimezone(req.userId!, req.get('x-muse-timezone')); next() })
 router.use('/mcp', mcpApiRouter)
 
 // Session & Vault
@@ -71,6 +74,10 @@ router.get('/tasks', tasks.listTasks)
 router.post('/tasks', tasks.createTask)
 router.patch('/tasks/:id', tasks.updateTask)
 router.delete('/tasks/:id', tasks.deleteTask)
+
+// Reminders on the phone
+router.get('/notifications', notifications.getNotifications).put('/notifications', notifications.saveNotifications)
+router.post('/notifications/test', notifications.testNotification)
 
 // Smart note schedule & task detection
 router.post('/notes/:id/detect', detection.detectFromNote)
