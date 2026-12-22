@@ -160,7 +160,7 @@ export async function testModel(req: Request, res: Response, next: NextFunction)
       const route = await routeFor(user(req), ref)
       if (!route) return res.status(400).json({ ok: false, error: 'That model is not available. Fetch models and pick again.' })
       if (capability === 'chat') {
-        const result = await generate(route.provider, route.model, { messages: [{ role: 'user', content: 'Reply with exactly: OK' }], maxTokens: 512, timeoutMs: 45_000 })
+        const result = await generate(route.provider, route.model, { messages: [{ role: 'user', content: 'Reply with exactly: OK' }], maxTokens: 512, timeoutMs: 90_000 })
         return ok(`Answered: "${result.text.slice(0, 60)}"`)
       }
       if (capability === 'embedding') return ok(`Returned a ${(await embed(route.provider, route.model, 'Muse test')).length}-dimension vector.`)

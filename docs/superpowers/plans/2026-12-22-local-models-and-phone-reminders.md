@@ -26,5 +26,5 @@
 - [x] 6. `notification.service.ts` (settings, `sendPush`, `reminderMessage`, worker), routes,
       `rememberTimezone`. Test: `notification.service.test.ts`.
 - [x] 7. Client: provider form, phone notification card, event reminder select, event alarms.
-- [ ] 8. Docs, full test/build, migration run on a scratch database, deploy to the homelab
+- [x] 8. Docs, full test/build, migration run on a scratch database, deploy to the homelab
       (database backup first).
