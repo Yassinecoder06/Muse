@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { env } from '../../utils/env.js'
-import { DEFAULT_BASE_URL, type Capability, type ModelInfo, type ProviderKind, type ResolvedProvider } from './types.js'
+import { reachableUrl } from '../../utils/url-guard.js'
+import { DEFAULT_BASE_URL, NEEDS_KEY, type Capability, type ModelInfo, type ProviderKind, type ResolvedProvider } from './types.js'
 
 // Asks each provider which models this key can use, and sorts them into
 // chat / embedding / text-to-speech / speech-to-text.
@@ -16,16 +17,16 @@ export const localOllamaUrl = () => (env.OLLAMA_EMBEDDING_BASE_URL || 'http://lo
 // default is resolved at call time, never stored, so the same provider works
 // from the Docker server and from `npm run dev`.
 export const baseUrl = (p: { kind: ProviderKind; base_url: string | null }) =>
-  (p.base_url || (p.kind === 'ollama_local' ? localOllamaUrl() : DEFAULT_BASE_URL[p.kind]) || '').replace(/\/+$/, '')
+  reachableUrl((p.base_url || (p.kind === 'ollama_local' ? localOllamaUrl() : DEFAULT_BASE_URL[p.kind]) || '').replace(/\/+$/, ''))
 
 async function getJson(url: string, headers: Record<string, string>) {
   let response: Response
   try {
     response = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) })
   } catch (error) {
-    throw new DiscoveryError(`Could not reach ${new URL(url).host}: ${(error as Error).name === 'TimeoutError' ? 'timed out' : 'network error'}.`)
+    throw new DiscoveryError(`Could not reach ${new URL(url).host}: ${(error as Error).name === 'TimeoutError' ? 'timed out' : 'network error'}.${new URL(url).hostname === env.HOST_GATEWAY ? ' Check that the server is running and listens on 0.0.0.0, not only on 127.0.0.1.' : ''}`)
   }
-  if (response.status === 401 || response.status === 403) throw new DiscoveryError('The API key was rejected (check it is correct and active).')
+  if (response.status === 401 || response.status === 403) throw new DiscoveryError('The API key is missing or was rejected (check it is correct and active).')
   if (!response.ok) throw new DiscoveryError(`${new URL(url).host} answered ${response.status} ${response.statusText}.`)
   return response.json() as Promise<any>
 }
@@ -33,8 +34,8 @@ async function getJson(url: string, headers: Record<string, string>) {
 /** OpenAI-style model ids → what they do. Unknown ids are treated as chat. */
 export function classifyOpenAiModel(id: string): Capability[] {
   const name = id.toLowerCase()
-  if (/(dall-e|gpt-image|imagen|image-|moderation|davinci|babbage|realtime|search-preview|sora|computer-use|instruct)/.test(name)) return []
-  if (/embed/.test(name)) return ['embedding']
+  if (/(dall-e|gpt-image|imagen|image-|moderation|davinci|babbage|realtime|search-preview|sora|computer-use|turbo-instruct)/.test(name)) return []
+  if (/embed|minilm|\b(bge|gte|e5)-/.test(name)) return ['embedding']
   if (/tts|text-to-speech|speech-/.test(name) && !/speech-to-text/.test(name)) return ['tts']
   if (/whisper|transcribe|speech-to-text|asr/.test(name)) return ['stt']
   if (/audio-preview/.test(name)) return []
@@ -115,7 +116,7 @@ async function ollamaModels(p: ResolvedProvider): Promise<ModelInfo[]> {
 }
 
 export async function discoverModels(p: ResolvedProvider): Promise<ModelInfo[]> {
-  if (p.kind !== 'ollama_local' && !p.apiKey) throw new DiscoveryError('No API key saved for this provider.')
+  if (NEEDS_KEY[p.kind] && !p.apiKey) throw new DiscoveryError('No API key saved for this provider.')
   switch (p.kind) {
     case 'gemini': return geminiModels(p)
     case 'openai':

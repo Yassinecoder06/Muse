@@ -1,6 +1,7 @@
 import { supabase } from '../../supabase/client.js'
 import { settings } from '../settings.repository.js'
-import type { ModelInfo, Preferences, Provider, ProviderKind, ResolvedProvider } from './types.js'
+import { env } from '../../utils/env.js'
+import { makeRef, type ModelInfo, type Preferences, type Provider, type ProviderKind, type ResolvedProvider } from './types.js'
 
 const COLUMNS = 'id,user_id,kind,name,base_url,enabled,models,last_fetched_at,last_error,key_hint'
 const CACHE_MS = 30_000
@@ -114,9 +115,12 @@ export const providerRepository = {
     if (existing.length) return false
     const [gemini, ollama] = await Promise.all([settings.getGeminiKey(userId).catch(() => null), settings.getKey(userId).catch(() => null)])
     if (gemini) await this.create(userId, { kind: 'gemini', name: 'Google Gemini', base_url: null, apiKey: gemini })
-    if (ollama) await this.create(userId, { kind: 'ollama_cloud', name: 'Ollama Cloud', base_url: null, apiKey: ollama })
-    // Local Ollama needs no key; add it so its models show up after Fetch.
-    await this.create(userId, { kind: 'ollama_local', name: 'Ollama (Local)', base_url: null, apiKey: null })
+    if (ollama) {
+      const cloud = await this.create(userId, { kind: 'ollama_cloud', name: 'Ollama Cloud', base_url: null, apiKey: ollama })
+      // Chat used this key without being told to; make that an explicit choice.
+      const prefs = await this.preferences(userId)
+      if (!gemini && !prefs.chat.length) await this.savePreferences(userId, { ...prefs, chat: [makeRef(cloud.id, env.OLLAMA_CHAT_MODEL.replace(/[:-]cloud$/, ''))] })
+    }
     return true
   }
 }

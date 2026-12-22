@@ -1632,7 +1632,7 @@ export async function executeAgentTool(
         const prompt = String(args.prompt || '').trim()
         const style = args.style ? ` in ${args.style} style` : ''
         const fullPrompt = `${prompt}${style}`
-        const { geminiKey } = await settings.getEffectiveAiKeys(userId)
+        const geminiKey = await settings.getGeminiKey(userId)
         if (!geminiKey) {
           throw new Error('A Gemini API key is required to generate images with Gemini image models. Please configure your key in Settings.')
         }
@@ -1672,7 +1672,7 @@ export async function executeAgentTool(
             inputImage = { mimeType: imgRow.mime, data: imgRow.data }
           }
         }
-        const { geminiKey } = await settings.getEffectiveAiKeys(userId)
+        const geminiKey = await settings.getGeminiKey(userId)
         if (!geminiKey) {
           throw new Error('A Gemini API key is required to edit images. Please configure your key in Settings.')
         }

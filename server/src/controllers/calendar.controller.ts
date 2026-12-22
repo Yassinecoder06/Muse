@@ -106,10 +106,10 @@ export async function quickAddEvent(req: Request, res: Response, next: NextFunct
       }
     }
 
-    // Attempt AI refinement with local or cloud Ollama
+    // Attempt AI refinement with the user's chat model
     try {
-      const { geminiKey, ollamaKey } = await settings.getEffectiveAiKeys(req.userId!)
-      const keyContext = { geminiKey, ollamaKey, userId: req.userId! }
+      const geminiKey = await settings.getGeminiKey(req.userId!)
+      const keyContext = { geminiKey, userId: req.userId! }
       const offset = offsetMinutes(zone, refDate)
       const sign = offset < 0 ? '-' : '+'
       const utcOffset = `${sign}${String(Math.floor(Math.abs(offset) / 60)).padStart(2, '0')}:${String(Math.abs(offset) % 60).padStart(2, '0')}`
