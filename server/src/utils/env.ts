@@ -13,6 +13,8 @@ const schema = z.object({
   OLLAMA_EMBEDDING_BASE_URL: z.string().url().default('http://localhost:11434'),
   OLLAMA_CHAT_MODEL: z.string().default('beam:cloud'), OLLAMA_EMBEDDING_MODEL: z.string().default('nomic-embed-text'),
   OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).max(131072).default(32768),
+  // Set by Docker Compose: the name under which containers reach the host machine.
+  HOST_GATEWAY: z.string().min(1).optional(),
   RAG_TOP_K: z.coerce.number().int().min(1).max(50).default(10),
   PUBLIC_URL: z.string().url().default('http://localhost:8080'),
   PORT: z.coerce.number().default(3002),
