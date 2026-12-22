@@ -1,4 +1,4 @@
-import type { Task } from '../types'
+import type { CalendarEvent, Task } from '../types'
 
 // Shared helpers for task reminders (picker labels, alarm timing).
 
@@ -22,7 +22,7 @@ export function describeMinutes(minutes: number) {
   return `${minutes} min before`
 }
 
-export function describeReminder(task: Pick<Task, 'reminder_at' | 'reminder_minutes_before'>) {
+export function describeReminder(task: { reminder_at?: string | null; reminder_minutes_before?: number | null }) {
   if (!task.reminder_at) return null
   if (typeof task.reminder_minutes_before === 'number') return describeMinutes(task.reminder_minutes_before)
   return new Date(task.reminder_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
@@ -34,6 +34,16 @@ export function dueMoment(task: Pick<Task, 'due_date' | 'due_time'>) {
   const [hour, minute] = (task.due_time || '09:00').split(':').map(Number)
   const [year, month, day] = task.due_date.split('-').map(Number)
   return new Date(year, month - 1, day, hour || 0, minute || 0)
+}
+
+/** What Bip rings for: a task or a calendar event with a reminder. */
+export type Alarm = { kind: 'task' | 'event'; id: string; text: string; reminder_at: string; due: Date | null }
+
+export function alarmsFrom(tasks: Task[], events: CalendarEvent[]): Alarm[] {
+  return [
+    ...tasks.flatMap(task => task.reminder_at && !task.completed ? [{ kind: 'task' as const, id: task.id, text: task.text, reminder_at: task.reminder_at, due: dueMoment(task) }] : []),
+    ...events.flatMap(event => event.reminder_at ? [{ kind: 'event' as const, id: event.id, text: event.title, reminder_at: event.reminder_at, due: new Date(event.start_time) }] : [])
+  ]
 }
 
 /** "Due in 01:58", "Due now", "Overdue by 3 min". */

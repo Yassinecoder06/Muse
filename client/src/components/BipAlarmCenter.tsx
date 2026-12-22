@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlarmClock, Check, X } from 'lucide-react'
 import { api } from '../services/api'
 import { robotAudio } from '../services/robot-audio.service'
-import { countdownLabel, dueMoment } from '../services/reminders'
+import { alarmsFrom, countdownLabel, type Alarm } from '../services/reminders'
 import { BipFigure } from './RobotCompanion/BipFigure'
-import type { Task } from '../types'
 
 const FIRED_KEY = 'muse-fired-reminders'
 const MISSED_WINDOW_MS = 15 * 60_000 // ring for reminders missed while the tab was closed, if recent
@@ -17,7 +16,7 @@ const BIP_LINES = [
   "Psst… don't forget this one! 💜"
 ]
 
-const reminderKey = (task: Task) => `${task.id}@${task.reminder_at}`
+const reminderKey = (task: Alarm) => `${task.id}@${task.reminder_at}`
 
 function readFired(): Record<string, number> {
   try { return JSON.parse(localStorage.getItem(FIRED_KEY) || '{}') } catch { return {} }
@@ -34,14 +33,21 @@ function markFired(key: string) {
 }
 
 /**
- * Watches task reminders while Muse is open and rings with Bip: an animated
+ * Watches task and event reminders while Muse is open and rings with Bip: an animated
  * card with a live countdown, an alarm sound loop, and a system notification
  * so it is noticed from another tab.
  */
 export function BipAlarmCenter() {
   const queryClient = useQueryClient()
   const { data: tasks = [] } = useQuery({ queryKey: ['all-tasks'], queryFn: () => api.listTasks(), refetchInterval: 60_000 })
-  const [ringing, setRinging] = useState<Task[]>([])
+  // Reminders can ring up to 30 days before their event.
+  const { data: events = [] } = useQuery({
+    queryKey: ['alarm-events'],
+    queryFn: () => api.listEvents(new Date(Date.now() - 24 * 3600_000).toISOString(), new Date(Date.now() + 31 * 24 * 3600_000).toISOString()),
+    refetchInterval: 60_000
+  })
+  const alarms = useMemo(() => alarmsFrom(tasks, events), [tasks, events])
+  const [ringing, setRinging] = useState<Alarm[]>([])
   const [now, setNow] = useState(Date.now())
   const timer = useRef<number | null>(null)
   const soundTimer = useRef<number | null>(null)
@@ -52,7 +58,7 @@ export function BipAlarmCenter() {
     const check = () => {
       const current = Date.now()
       const fired = readFired()
-      const due = tasks.filter(task => task.reminder_at && !task.completed && !fired[reminderKey(task)]
+      const due = alarms.filter(task => !fired[reminderKey(task)]
         && new Date(task.reminder_at).getTime() <= current + 500
         && new Date(task.reminder_at).getTime() > current - MISSED_WINDOW_MS)
       if (due.length) {
@@ -62,16 +68,16 @@ export function BipAlarmCenter() {
         }
         setRinging(prev => [...prev.filter(r => !due.some(d => d.id === r.id)), ...due])
       }
-      const next = tasks
-        .filter(task => task.reminder_at && !task.completed && !readFired()[reminderKey(task)])
-        .map(task => new Date(task.reminder_at!).getTime())
+      const next = alarms
+        .filter(task => !readFired()[reminderKey(task)])
+        .map(task => new Date(task.reminder_at).getTime())
         .filter(at => at > current)
         .sort((a, b) => a - b)[0]
       timer.current = window.setTimeout(check, next ? Math.min(Math.max(next - current, 250), 60_000) : 60_000)
     }
     check()
     return () => { if (timer.current) window.clearTimeout(timer.current) }
-  }, [tasks])
+  }, [alarms])
 
   // Alarm sound + countdown while anything is ringing.
   useEffect(() => {
@@ -90,11 +96,11 @@ export function BipAlarmCenter() {
     }
   }, [ringing.length])
 
-  function notify(task: Task) {
+  function notify(task: Alarm) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return
     try {
       const notification = new Notification(`Bip ⏰ ${task.text}`, {
-        body: `${BIP_LINES[task.text.length % BIP_LINES.length]} · ${countdownLabel(dueMoment(task))}`,
+        body: `${BIP_LINES[task.text.length % BIP_LINES.length]} · ${countdownLabel(task.due)}`,
         tag: task.id,
         requireInteraction: true
       })
@@ -104,32 +110,33 @@ export function BipAlarmCenter() {
 
   const dismiss = (id: string) => setRinging(prev => prev.filter(task => task.id !== id))
 
-  async function complete(task: Task) {
+  async function complete(task: Alarm) {
     dismiss(task.id)
     await api.updateTask(task.id, { completed: true }).catch(() => {})
     void queryClient.invalidateQueries({ queryKey: ['all-tasks'] })
     robotAudio.play('success')
   }
 
-  async function snooze(task: Task, minutes: number) {
+  async function snooze(task: Alarm, minutes: number) {
     dismiss(task.id)
     // Stored on the server, so the phone sees the new time too.
-    await api.updateTask(task.id, { reminder_at: new Date(Date.now() + minutes * 60_000).toISOString() } as Partial<Task>).catch(() => {})
-    void queryClient.invalidateQueries({ queryKey: ['all-tasks'] })
+    const patch = { reminder_at: new Date(Date.now() + minutes * 60_000).toISOString() }
+    await (task.kind === 'task' ? api.updateTask(task.id, patch) : api.updateEvent(task.id, patch)).catch(() => {})
+    void queryClient.invalidateQueries({ queryKey: [task.kind === 'task' ? 'all-tasks' : 'alarm-events'] })
   }
 
   if (!ringing.length) return null
   return (
-    <div className="bip-alarm-backdrop" role="alertdialog" aria-live="assertive" aria-label="Task reminder">
+    <div className="bip-alarm-backdrop" role="alertdialog" aria-live="assertive" aria-label="Reminder">
       {ringing.map(task => (
         <div key={task.id} className="bip-alarm-card">
           <div className="bip-alarm-figure"><BipFigure mood="excited" size={92} isSpeaking /></div>
           <span className="bip-alarm-kicker"><AlarmClock size={14} /> Reminder</span>
           <h2>{task.text}</h2>
           <p className="bip-alarm-line">{BIP_LINES[task.text.length % BIP_LINES.length]}</p>
-          <div className="bip-alarm-countdown">{countdownLabel(dueMoment(task), now)}</div>
+          <div className="bip-alarm-countdown">{countdownLabel(task.due, now)}</div>
           <div className="bip-alarm-actions">
-            <button type="button" className="bip-alarm-done" onClick={() => void complete(task)}><Check size={16} /> Done</button>
+            {task.kind === 'task' && <button type="button" className="bip-alarm-done" onClick={() => void complete(task)}><Check size={16} /> Done</button>}
             <button type="button" onClick={() => void snooze(task, 5)}>Snooze 5 min</button>
             <button type="button" onClick={() => void snooze(task, 15)}>15 min</button>
             <button type="button" className="bip-alarm-dismiss" onClick={() => dismiss(task.id)} aria-label="Dismiss"><X size={16} /></button>

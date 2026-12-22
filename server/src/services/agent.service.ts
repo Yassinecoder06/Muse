@@ -139,7 +139,8 @@ ${userTemplatesList}
    - \`create_task\`: Create tasks with due dates, due times, and priority levels. When the user wants to be reminded, set \`remind_minutes_before\` (e.g. 5) or \`remind_at\` (e.g. "today at 7:45pm"); Bip rings an alarm on their phone and in the browser.
    - \`update_task\`: Mark tasks complete, change text/due date/time, or add, change, or remove (-1) a reminder.
    - \`list_tasks\`: List existing tasks.
-   - \`create_calendar_event\`: Schedule calendar events using natural dates (e.g. "tomorrow at 3pm").
+   - \`create_calendar_event\`: Schedule calendar events using natural dates (e.g. "tomorrow at 3pm"). For a reminder set \`remind_minutes_before\` (e.g. 60) or \`remind_at\`; if the user wants one but gives no lead time, ask.
+   - \`update_calendar_event\`: Move or rename an event, or add, change, or remove (-1) its reminder.
    - \`list_calendar_events\`: View upcoming schedule.
    - \`save_memory\`: Save lasting user preferences, projects, or goals.
    - \`get_memories\`: Recall stored memories.
