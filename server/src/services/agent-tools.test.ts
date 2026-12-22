@@ -24,6 +24,7 @@ test('agent tool declarations include all required autonomous skills', () => {
   assert.ok(toolNames.includes('update_task'), 'Missing update_task')
   assert.ok(toolNames.includes('create_calendar_event'), 'Missing create_calendar_event')
   assert.ok(toolNames.includes('list_calendar_events'), 'Missing list_calendar_events')
+  assert.ok(toolNames.includes('update_calendar_event'), 'Missing update_calendar_event')
   assert.ok(toolNames.includes('save_memory'), 'Missing save_memory')
   assert.ok(toolNames.includes('get_memories'), 'Missing get_memories')
   assert.ok(toolNames.includes('list_specialized_templates'), 'Missing list_specialized_templates')

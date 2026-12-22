@@ -14,8 +14,25 @@ const eventSchema = z.object({
   end_time: z.string().datetime({ offset: true }).optional().nullable(),
   all_day: z.boolean().optional().default(false),
   location: z.string().optional().default(''),
-  note_id: z.string().uuid().optional().nullable()
+  note_id: z.string().uuid().optional().nullable(),
+  // Either "N minutes before the start" or an exact moment; null clears.
+  reminder_minutes_before: z.number().int().min(0).max(43200).optional().nullable(),
+  reminder_at: z.string().datetime({ offset: true }).optional().nullable()
 })
+
+type EventReminder = { start_time: string; reminder_minutes_before: number | null }
+
+/** Reminder columns for a create/update. A relative reminder follows the start time. */
+export function resolveEventReminder(body: Partial<z.infer<typeof eventSchema>>, current: EventReminder | null): { reminder_at?: string | null; reminder_minutes_before?: number | null } {
+  if (body.reminder_at !== undefined && body.reminder_minutes_before === undefined) {
+    return { reminder_at: body.reminder_at ? new Date(body.reminder_at).toISOString() : null, reminder_minutes_before: null }
+  }
+  if (body.reminder_minutes_before === null) return { reminder_at: null, reminder_minutes_before: null }
+  const minutes = body.reminder_minutes_before ?? current?.reminder_minutes_before
+  const start = body.start_time ?? current?.start_time
+  if (minutes == null || !start || (body.reminder_minutes_before === undefined && body.start_time === undefined)) return {}
+  return { reminder_at: new Date(new Date(start).getTime() - minutes * 60_000).toISOString(), reminder_minutes_before: minutes }
+}
 
 export async function listEvents(req: Request, res: Response, next: NextFunction) {
   try {
@@ -53,7 +70,8 @@ export async function createEvent(req: Request, res: Response, next: NextFunctio
         end_time: body.end_time || null,
         all_day: body.all_day,
         location: body.location,
-        note_id: body.note_id || null
+        note_id: body.note_id || null,
+        ...resolveEventReminder(body, null)
       })
       .select()
       .single()
@@ -106,10 +124,10 @@ export async function quickAddEvent(req: Request, res: Response, next: NextFunct
       }
     }
 
-    // Attempt AI refinement with local or cloud Ollama
+    // Attempt AI refinement with the user's chat model
     try {
-      const { geminiKey, ollamaKey } = await settings.getEffectiveAiKeys(req.userId!)
-      const keyContext = { geminiKey, ollamaKey, userId: req.userId! }
+      const geminiKey = await settings.getGeminiKey(req.userId!)
+      const keyContext = { geminiKey, userId: req.userId! }
       const offset = offsetMinutes(zone, refDate)
       const sign = offset < 0 ? '-' : '+'
       const utcOffset = `${sign}${String(Math.floor(Math.abs(offset) / 60)).padStart(2, '0')}:${String(Math.abs(offset) % 60).padStart(2, '0')}`
@@ -174,16 +192,24 @@ export async function updateEvent(req: Request, res: Response, next: NextFunctio
     const id = z.string().uuid().parse(req.params.id)
     const body = eventSchema.partial().parse(req.body)
 
+    const { data: current, error: currentError } = await supabase
+      .from('events')
+      .select('start_time, reminder_minutes_before')
+      .eq('id', id)
+      .eq('user_id', req.userId!)
+      .maybeSingle()
+    if (currentError) throw currentError
+    if (!current) return res.status(404).json({ error: 'Event not found' })
+
     const { data, error } = await supabase
       .from('events')
-      .update(body)
+      .update({ ...body, ...resolveEventReminder(body, current) })
       .eq('id', id)
       .eq('user_id', req.userId!)
       .select()
       .single()
 
     if (error) throw error
-    if (!data) return res.status(404).json({ error: 'Event not found' })
     res.json(data)
   } catch (error) {
     next(error)

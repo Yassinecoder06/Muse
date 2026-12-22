@@ -369,7 +369,7 @@ export function AssistantWorkspace({
       const rawMsg = err instanceof Error ? err.message : String(err || '')
       let cleanMsg = rawMsg
       if (rawMsg.includes('429') || rawMsg.includes('RESOURCE_EXHAUSTED') || rawMsg.includes('quota')) {
-        cleanMsg = 'All AI model quotas have been exhausted for today across all fallback models. You can add an Ollama key in Settings or wait for the daily reset.'
+        cleanMsg = 'All AI model quotas have been exhausted for today across all fallback models. You can switch to another model in Settings or wait for the daily reset.'
       } else if (rawMsg.startsWith('{')) {
         try {
           const parsed = JSON.parse(rawMsg)

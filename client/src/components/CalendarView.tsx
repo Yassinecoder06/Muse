@@ -1,9 +1,37 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, MapPin, Plus, Sparkles, Trash2, FileText, X } from 'lucide-react'
+import { ArrowLeft, Bell, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, MapPin, Plus, Sparkles, Trash2, FileText, X } from 'lucide-react'
 import { api } from '../services/api'
 import type { CalendarEvent } from '../types'
+import { REMINDER_PRESETS, describeMinutes, describeReminder } from '../services/reminders'
+
+const NO_REMINDER = 'none'
+const eventReminderLabel = (minutes: number) => minutes === 0 ? 'When it starts' : describeMinutes(minutes)
+
+/** `minutes` before the start; null = none. `exact` labels a reminder set at a fixed time. */
+function EventReminderSelect({ minutes, exact, onChange }: { minutes: number | null; exact?: string | null; onChange: (minutes: number | null) => void }) {
+  const options = REMINDER_PRESETS.map(preset => preset.minutes)
+  if (minutes !== null && !options.includes(minutes)) options.push(minutes)
+  return (
+    <select
+      className="setting-select"
+      aria-label="Reminder"
+      value={minutes !== null ? String(minutes) : exact ? 'exact' : NO_REMINDER}
+      onChange={event => {
+        const value = event.target.value
+        if (value === 'exact') return
+        onChange(value === NO_REMINDER ? null : Number(value))
+        // Ask once, from this click, so alarms can also show outside the tab.
+        if (value !== NO_REMINDER && 'Notification' in window && Notification.permission === 'default') void Notification.requestPermission()
+      }}
+    >
+      <option value={NO_REMINDER}>No reminder</option>
+      {exact && <option value="exact">{exact}</option>}
+      {options.sort((a, b) => a - b).map(value => <option key={value} value={String(value)}>{eventReminderLabel(value)}</option>)}
+    </select>
+  )
+}
 
 export function toDateKey(date: Date): string {
   const y = date.getFullYear()
@@ -34,6 +62,7 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
   const [manualTime, setManualTime] = useState('10:00')
   const [manualDuration, setManualDuration] = useState('60')
   const [manualLocation, setManualLocation] = useState('')
+  const [manualReminder, setManualReminder] = useState<number | null>(null)
 
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
@@ -82,10 +111,19 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
     onSuccess: (newEvent) => {
       setManualModal(false)
       setManualTitle('')
+      setManualReminder(null)
       queryClient.invalidateQueries({ queryKey: ['calendar-events'] })
       if (newEvent?.start_time) {
         setSelectedDate(new Date(newEvent.start_time))
       }
+    }
+  })
+
+  const saveReminder = useMutation({
+    mutationFn: ({ id, minutes }: { id: string; minutes: number | null }) => api.updateEvent(id, { reminder_minutes_before: minutes }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['calendar-events'] })
+      queryClient.invalidateQueries({ queryKey: ['alarm-events'] })
     }
   })
 
@@ -134,7 +172,8 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
       start_time: start.toISOString(),
       end_time: end.toISOString(),
       all_day: false,
-      location: manualLocation.trim()
+      location: manualLocation.trim(),
+      reminder_minutes_before: manualReminder
     })
   }
 
@@ -304,6 +343,16 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
                       <p className="event-location"><MapPin size={13} /> {event.location}</p>
                     )}
 
+                    <p className="event-location">
+                      <Bell size={13} />
+                      <EventReminderSelect
+                        minutes={event.reminder_minutes_before ?? null}
+                        exact={event.reminder_minutes_before == null ? describeReminder(event) : null}
+                        onChange={minutes => saveReminder.mutate({ id: event.id, minutes })}
+                      />
+                    </p>
+                    {saveReminder.isError && saveReminder.variables?.id === event.id && <p className="nl-error" role="alert">The reminder was not saved. Try again.</p>}
+
                     <div className="agenda-card-footer">
                       {event.note_id ? (
                         <button
@@ -377,6 +426,10 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
                   value={manualLocation}
                   onChange={e => setManualLocation(e.target.value)}
                 />
+              </label>
+              <label>
+                <span>Reminder</span>
+                <EventReminderSelect minutes={manualReminder} onChange={setManualReminder} />
               </label>
               <div className="modal-actions">
                 <button type="button" onClick={() => setManualModal(false)} className="cancel-btn">Cancel</button>

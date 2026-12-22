@@ -5,7 +5,7 @@ import { saveVoiceSettings } from '../services/robot-audio.service'
 import { SettingsCard, SettingsRow } from '../pages/settings/ui'
 
 const CAPABILITY_LABEL: Record<AiCapability, string> = { chat: 'chat', embedding: 'embedding', tts: 'voice', stt: 'dictation' }
-const COMPATIBLE_EXAMPLES = 'Groq: https://api.groq.com/openai/v1 · Mistral: https://api.mistral.ai/v1 · DeepSeek: https://api.deepseek.com/v1 · OpenRouter: https://openrouter.ai/api/v1 · LM Studio: http://localhost:1234/v1'
+const COMPATIBLE_EXAMPLES = 'llama.cpp: http://localhost:8080/v1 · LM Studio: http://localhost:1234/v1 · vLLM: http://localhost:8000/v1 · Ollama: http://localhost:11434/v1 · Unsloth: the address and key it prints when it starts · Groq: https://api.groq.com/openai/v1 · Mistral: https://api.mistral.ai/v1 · DeepSeek: https://api.deepseek.com/v1 · OpenRouter: https://openrouter.ai/api/v1'
 
 /** Settings → AI providers: keys for any provider, "Fetch models", and which model does which job. */
 export function AiProvidersPanel({ onToast }: { onToast: (message: string) => void }) {
@@ -13,7 +13,7 @@ export function AiProvidersPanel({ onToast }: { onToast: (message: string) => vo
   const [error, setError] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState({ kind: 'openai', name: '', baseUrl: '', apiKey: '' })
+  const [form, setForm] = useState({ kind: 'openai_compatible', name: '', baseUrl: '', apiKey: '' })
   const [keyDraft, setKeyDraft] = useState<Record<string, string>>({})
   const [prefs, setPrefs] = useState<AiPreferences | null>(null)
   const [tests, setTests] = useState<Record<string, { ok: boolean; text: string } | 'running'>>({})
@@ -42,8 +42,10 @@ export function AiProvidersPanel({ onToast }: { onToast: (message: string) => vo
     try {
       load(await action())
       if (success) onToast(success)
+      return true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.')
+      return false
     } finally {
       setBusy(null)
     }
@@ -54,13 +56,14 @@ export function AiProvidersPanel({ onToast }: { onToast: (message: string) => vo
   const dirty = useMemo(() => JSON.stringify(prefs) !== JSON.stringify(state?.preferences), [prefs, state?.preferences])
 
   async function addProvider() {
-    await run('add', () => api.addAiProvider({
+    const added = await run('add', () => api.addAiProvider({
       kind: form.kind,
       name: form.name.trim() || undefined,
       // Empty = default (local Ollama's address is resolved by the server).
       baseUrl: form.baseUrl.trim() || null,
       apiKey: form.apiKey.trim() || null
     }), 'Provider added. Its models were fetched.')
+    if (!added) return // keep what was typed so it can be corrected
     setForm({ kind: form.kind, name: '', baseUrl: '', apiKey: '' })
     setAdding(false)
   }
@@ -147,10 +150,10 @@ export function AiProvidersPanel({ onToast }: { onToast: (message: string) => vo
                   : counts.length
                     ? <small className="ai-models">{counts.map(([c, n]) => `${n} ${CAPABILITY_LABEL[c]}`).join(' · ')}</small>
                     : <small className="ai-muted">{p.lastFetchedAt ? 'No usable models found.' : 'Not fetched yet.'}</small>}
-                {p.needsKey && (
+                {(p.needsKey || p.kind === 'openai_compatible') && (
                   <div className="ai-key-row">
                     <KeyRound size={14}/>
-                    <input aria-label={`${p.name} API key`} type="password" placeholder={p.hasKey ? 'Replace API key' : 'API key'} value={keyDraft[p.id] || ''} onChange={e => setKeyDraft(d => ({ ...d, [p.id]: e.target.value }))}/>
+                    <input aria-label={`${p.name} API key`} type="password" placeholder={p.hasKey ? 'Replace API key' : p.needsKey ? 'API key' : 'API key (optional)'} value={keyDraft[p.id] || ''} onChange={e => setKeyDraft(d => ({ ...d, [p.id]: e.target.value }))}/>
                     <button type="button" disabled={!keyDraft[p.id]?.trim()} onClick={async () => { await run(`key-${p.id}`, () => api.updateAiProvider(p.id, { apiKey: keyDraft[p.id].trim() }), 'Key saved and checked.'); setKeyDraft(d => ({ ...d, [p.id]: '' })) }}>Save key</button>
                   </div>
                 )}
@@ -167,17 +170,17 @@ export function AiProvidersPanel({ onToast }: { onToast: (message: string) => vo
                   {state.kinds.map(k => <option key={k.kind} value={k.kind}>{k.label}</option>)}
                 </select>
               </label>
-              <label>Name{kindInfo?.needsBaseUrl ? '' : ' (optional)'}
-                <input className="setting-input" value={form.name} placeholder={kindInfo?.needsBaseUrl ? 'e.g. Groq' : kindInfo?.label} onChange={e => setForm({ ...form, name: e.target.value })}/>
+              <label>Name (optional)
+                <input className="setting-input" value={form.name} placeholder={kindInfo?.needsBaseUrl ? 'e.g. My llama.cpp' : kindInfo?.label} onChange={e => setForm({ ...form, name: e.target.value })}/>
               </label>
               {(kindInfo?.needsBaseUrl || form.kind === 'ollama_local') && (
-                <label className="wide">Base URL
-                  <input className="setting-input" value={form.baseUrl} placeholder={kindInfo?.defaultBaseUrl || (form.kind === 'anthropic_compatible' ? 'https://api.example.com' : 'https://api.example.com/v1')} onChange={e => setForm({ ...form, baseUrl: e.target.value })}/>
+                <label className="wide">Server address
+                  <input className="setting-input" value={form.baseUrl} placeholder={kindInfo?.defaultBaseUrl || (form.kind === 'anthropic_compatible' ? 'https://api.example.com' : 'http://localhost:8080/v1')} onChange={e => setForm({ ...form, baseUrl: e.target.value })}/>
                   {form.kind === 'openai_compatible' && <small>{COMPATIBLE_EXAMPLES}</small>}
                 </label>
               )}
-              {kindInfo?.needsKey && (
-                <label className="wide">API key
+              {(kindInfo?.needsKey || form.kind === 'openai_compatible') && (
+                <label className="wide">API key{kindInfo?.needsKey ? '' : ' (only if your server asks for one)'}
                   <input className="setting-input" type="password" value={form.apiKey} placeholder="Paste the key" onChange={e => setForm({ ...form, apiKey: e.target.value })}/>
                 </label>
               )}
@@ -196,7 +199,7 @@ export function AiProvidersPanel({ onToast }: { onToast: (message: string) => vo
       <SettingsCard title="Chat model & fallbacks" description="Choose the model for Bip and the order to try alternatives." icon={<MessageSquare size={16}/> }>
         <SettingsRow label="Primary chat model" description="Used for chat, summaries, titles, tags, rewriting, Q&A, and research.">
           <div className="ai-default-control">
-            {modelSelect('chat', prefs.chat[0] || null, ref => setPrefs({ ...prefs, chat: ref ? [ref, ...fallbacks.filter(f => f !== ref)] : [] }), 'Muse automatic (Gemini cascade / Ollama)')}
+            {modelSelect('chat', prefs.chat[0] || null, ref => setPrefs({ ...prefs, chat: ref ? [ref, ...fallbacks.filter(f => f !== ref)] : [] }), 'Muse automatic (Gemini, if you added its key)')}
             <button type="button" className="setting-toggle" disabled={!prefs.chat[0]} onClick={() => void test(prefs.chat[0], 'chat')}>Test</button>
           </div>
         </SettingsRow>
@@ -215,9 +218,9 @@ export function AiProvidersPanel({ onToast }: { onToast: (message: string) => vo
       </SettingsCard>
 
       <SettingsCard title="Embeddings" description="Power semantic search, Ask my notes, and the knowledge graph." icon={<Cpu size={16}/> }>
-        <SettingsRow label="Embedding model" description="Changing this model re-indexes your notes.">
+        <SettingsRow label="Embedding model" description={prefs.embedding ? 'Changing this model re-indexes your notes.' : 'No model chosen: Muse searches by keywords only. Pick one to search by meaning.'}>
           <div className="ai-default-control">
-            {modelSelect('embedding', prefs.embedding, ref => setPrefs({ ...prefs, embedding: ref }), 'Muse automatic (local Ollama)')}
+            {modelSelect('embedding', prefs.embedding, ref => setPrefs({ ...prefs, embedding: ref }), 'None (keyword search)')}
             <button type="button" className="setting-toggle" disabled={!prefs.embedding} onClick={() => void test(prefs.embedding, 'embedding')}>Test</button>
           </div>
         </SettingsRow>

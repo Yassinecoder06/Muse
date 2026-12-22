@@ -8,15 +8,11 @@ import {
   type ToolExecutionResult
 } from './agent-tools.service.js'
 import {
-  extractKeys,
   getCascadeCandidates,
   isRetryableGeminiError,
   markModelExhausted,
   formatFriendlyAgentQuotaError,
   isGeminiModel,
-  cloudModelName,
-  OLLAMA_CLOUD_URL,
-  OLLAMA_LOCAL_URL,
   GEMINI_CHAT_MODEL
 } from './ai.service.js'
 import {
@@ -30,7 +26,6 @@ import {
 import { templates } from './template.repository.js'
 import { notes } from './note.repository.js'
 import type { SpecializedTemplate } from '../types/index.js'
-import { env } from '../utils/env.js'
 import { describeNow } from '../utils/timezone.js'
 import { chatRoutes, generateChain } from './providers/router.js'
 import type { ChatMessage, ToolSpec } from './providers/llm.js'
@@ -144,7 +139,8 @@ ${userTemplatesList}
    - \`create_task\`: Create tasks with due dates, due times, and priority levels. When the user wants to be reminded, set \`remind_minutes_before\` (e.g. 5) or \`remind_at\` (e.g. "today at 7:45pm"); Bip rings an alarm on their phone and in the browser.
    - \`update_task\`: Mark tasks complete, change text/due date/time, or add, change, or remove (-1) a reminder.
    - \`list_tasks\`: List existing tasks.
-   - \`create_calendar_event\`: Schedule calendar events using natural dates (e.g. "tomorrow at 3pm").
+   - \`create_calendar_event\`: Schedule calendar events using natural dates (e.g. "tomorrow at 3pm"). For a reminder set \`remind_minutes_before\` (e.g. 60) or \`remind_at\`; if the user wants one but gives no lead time, ask.
+   - \`update_calendar_event\`: Move or rename an event, or add, change, or remove (-1) its reminder.
    - \`list_calendar_events\`: View upcoming schedule.
    - \`save_memory\`: Save lasting user preferences, projects, or goals.
    - \`get_memories\`: Recall stored memories.
@@ -202,22 +198,6 @@ function formatGeminiTools(): any[] {
       }))
     }
   ]
-}
-
-// Convert declarations into Ollama JSON schema tools format
-function formatOllamaTools() {
-  return agentToolDeclarations.map(decl => ({
-    type: 'function',
-    function: {
-      name: decl.name,
-      description: decl.description,
-      parameters: {
-        type: 'object',
-        properties: decl.parameters.properties,
-        required: decl.parameters.required || []
-      }
-    }
-  }))
 }
 
 export async function runAgentConversation({
@@ -302,7 +282,7 @@ export async function runAgentConversation({
   const historyRows = (recentRows || []).reverse()
 
   // 4. Resolve AI credentials
-  const { geminiKey, ollamaKey } = await settings.getEffectiveAiKeys(userId)
+  const geminiKey = await settings.getGeminiKey(userId)
   const allActionCards: AgentActionCard[] = []
   const recordedToolCalls: any[] = []
   const recordedToolResults: any[] = []
@@ -445,7 +425,7 @@ To generate and edit images with Gemini Nano Banana, please enable billing on yo
   // A provider model ref means nothing to the built-in routing below.
   if (model && /^[0-9a-f-]{36}:/i.test(model)) model = undefined
 
-  // Muse's built-in routing (Gemini cascade, then Ollama) when no models are
+  // Muse's built-in routing (Gemini cascade) when no models are
   // chosen, or when they all failed before any tool ran. Never re-run after
   // tools already executed: that would repeat their actions.
   if (geminiKey && !finalResponseText && recordedToolCalls.length === 0) {
@@ -611,116 +591,6 @@ To generate and edit images with Gemini Nano Banana, please enable billing on yo
     }
   }
 
-  // Fallback to Ollama if Gemini was not used or all Gemini models reached quota
-  if (!finalResponseText && recordedToolCalls.length === 0 && (ollamaKey || !geminiKey)) {
-    try {
-      const fallbackModel = isGeminiModel(model) ? undefined : model
-      const baseUrl = ollamaKey ? OLLAMA_CLOUD_URL : OLLAMA_LOCAL_URL
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (ollamaKey) headers['Authorization'] = `Bearer ${ollamaKey}`
-
-      const ollamaMessages: any[] = [{ role: 'system', content: systemInstruction }]
-      for (const msg of historyRows) {
-        if (msg.role === 'user') ollamaMessages.push({ role: 'user', content: msg.content })
-        else if (msg.role === 'assistant') ollamaMessages.push({ role: 'assistant', content: withToolSummary(msg.content, msg.tool_calls) })
-      }
-
-      const rawFallback = fallbackModel || (ollamaKey ? env.OLLAMA_CHAT_MODEL || 'beam:cloud' : 'gemma4-ab-qat:e4b')
-      const targetModel = ollamaKey ? cloudModelName(rawFallback) : rawFallback
-
-      let turns = 0
-      while (turns < MAX_TOOL_ROUNDS) {
-        turns++
-        const res = await fetch(`${baseUrl}/api/chat`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            model: targetModel,
-            stream: false,
-            messages: ollamaMessages,
-            tools: formatOllamaTools(),
-            options: { num_ctx: env.OLLAMA_NUM_CTX || 16384 }
-          })
-        })
-
-        if (!res.ok) {
-          const errBody = await res.text().catch(() => '')
-          throw new Error(`Ollama agent chat error (${res.status}): ${errBody}`)
-        }
-
-        const data: any = await res.json()
-        const msg = data.message || {}
-        ollamaMessages.push(msg)
-
-        if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
-          for (const tc of msg.tool_calls) {
-            const fnName = tc.function?.name
-            let fnArgs: Record<string, any>
-            try {
-              fnArgs = typeof tc.function?.arguments === 'string'
-                ? JSON.parse(tc.function.arguments)
-                : tc.function?.arguments || {}
-            } catch {
-              // Malformed arguments: tell the model instead of aborting the turn.
-              ollamaMessages.push({ role: 'tool', content: JSON.stringify({ error: `Arguments for ${fnName} were not valid JSON. Retry with valid JSON.` }) })
-              continue
-            }
-
-            recordedToolCalls.push({ name: fnName, args: fnArgs })
-            const execution = await runTool(fnName, fnArgs)
-            recordedToolResults.push({ name: fnName, result: execution.result })
-            if (execution.actionCards && Array.isArray(execution.actionCards)) {
-              for (const card of execution.actionCards) {
-                if (!allActionCards.some(c => c.type === card.type && c.id === card.id && c.title === card.title)) {
-                  allActionCards.push(card)
-                }
-              }
-            } else if (execution.actionCard) {
-              allActionCards.push(execution.actionCard)
-            }
-
-            ollamaMessages.push({
-              role: 'tool',
-              content: JSON.stringify(execution.result)
-            })
-          }
-        } else {
-          finalResponseText = String(msg.content || '').trim()
-          break
-        }
-      }
-      if (!finalResponseText && recordedToolCalls.length > 0) {
-        try {
-          const res = await fetch(`${baseUrl}/api/chat`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-              model: targetModel,
-              stream: false,
-              messages: ollamaMessages,
-              options: { num_ctx: env.OLLAMA_NUM_CTX || 16384 }
-            })
-          })
-          if (res.ok) {
-            const data: any = await res.json()
-            const finalText = String(data.message?.content || '').trim()
-            if (finalText) finalResponseText = finalText
-            else if (turns >= MAX_TOOL_ROUNDS) hitToolLimit = true
-          } else if (turns >= MAX_TOOL_ROUNDS) {
-            hitToolLimit = true
-          }
-        } catch {
-          if (turns >= MAX_TOOL_ROUNDS) hitToolLimit = true
-        }
-      } else if (!finalResponseText && turns >= MAX_TOOL_ROUNDS) {
-        hitToolLimit = true
-      }
-    } catch (ollamaErr: any) {
-      console.warn('[Agent] Ollama fallback execution failed:', ollamaErr?.message || ollamaErr)
-      if (!agentError) agentError = ollamaErr
-    }
-  }
-
   if (!finalResponseText) {
     if (allActionCards.length > 0) {
       finalResponseText = allActionCards.length === 1
@@ -733,7 +603,7 @@ To generate and edit images with Gemini Nano Banana, please enable billing on yo
     } else if (agentError) {
       finalResponseText = formatFriendlyAgentQuotaError(agentError)
     } else {
-      finalResponseText = 'Beep boop! ⚠️ Please add an API key in Settings (⚙️) to chat with Bip.'
+      finalResponseText = 'Beep boop! ⚠️ Please choose a chat model in Settings (⚙️) to chat with Bip: a server on your own machine, or an API key.'
     }
   }
 

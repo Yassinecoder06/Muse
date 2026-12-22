@@ -6,23 +6,10 @@ import { generate } from '../services/providers/llm.js'
 import { embed, speech, VOICE_SUGGESTIONS, edgeSpeech } from '../services/providers/media.js'
 import { routeFor } from '../services/providers/router.js'
 import { vectors } from '../services/vector.service.js'
+import { normalizeBaseUrl } from '../utils/url-guard.js'
 import { KIND_LABEL, NEEDS_KEY, PROVIDER_KINDS, makeRef, type Capability, type Provider, type ProviderKind } from '../services/providers/types.js'
 
 const user = (req: Request) => req.userId!
-
-// Base URLs are user-supplied. Private addresses are allowed on purpose (local
-// Ollama, LM Studio or vLLM on the LAN), but Muse's own internal services are
-// never valid AI endpoints and must not become reachable through this.
-const INTERNAL_HOSTS = new Set(['db', 'postgres', 'kong', 'rest', 'auth', 'realtime', 'storage', 'meta', 'studio', 'qdrant', 'server', 'nginx', 'supabase', 'mailer-templates', 'migrate'])
-
-function validBaseUrl(raw: string | null | undefined): string | null {
-  if (!raw) return null
-  let url: URL
-  try { url = new URL(raw.trim()) } catch { throw Object.assign(new Error('That base URL is not a valid address.'), { statusCode: 400 }) }
-  if (!['http:', 'https:'].includes(url.protocol)) throw Object.assign(new Error('The base URL must start with http:// or https://.'), { statusCode: 400 })
-  if (INTERNAL_HOSTS.has(url.hostname.toLowerCase())) throw Object.assign(new Error('That address belongs to Muse itself, not an AI provider.'), { statusCode: 400 })
-  return url.toString().replace(/\/+$/, '')
-}
 
 const publicProvider = (p: Provider) => ({
   id: p.id, kind: p.kind, kindLabel: KIND_LABEL[p.kind], name: p.name, baseUrl: p.base_url, enabled: p.enabled,
@@ -78,12 +65,11 @@ export async function createProvider(req: Request, res: Response, next: NextFunc
   try {
     const body = createSchema.parse(req.body)
     const kind = body.kind as ProviderKind
-    if (kind.endsWith('_compatible') && !body.baseUrl) return res.status(400).json({ error: 'Give the base URL of the API (for example https://api.groq.com/openai/v1).' })
-    if (kind.endsWith('_compatible') && !body.name) return res.status(400).json({ error: 'Give this provider a name (for example "Groq").' })
+    if (kind.endsWith('_compatible') && !body.baseUrl) return res.status(400).json({ error: 'Give the address of the server (for example http://localhost:8080/v1).' })
     if (NEEDS_KEY[kind] && !body.apiKey) return res.status(400).json({ error: 'This provider needs an API key.' })
     // Empty = the kind's default (local Ollama resolves its address at call time).
-    const baseUrl = validBaseUrl(body.baseUrl || null)
-    const created = await providerRepository.create(user(req), { kind, name: body.name || KIND_LABEL[kind], base_url: baseUrl, apiKey: body.apiKey || null })
+    const baseUrl = normalizeBaseUrl(body.baseUrl, kind)
+    const created = await providerRepository.create(user(req), { kind, name: body.name || (kind.endsWith('_compatible') && baseUrl ? new URL(baseUrl).host : KIND_LABEL[kind]), base_url: baseUrl, apiKey: body.apiKey || null })
     await fetchOne(user(req), created) // validates the key right away
     res.status(201).json(await state(user(req)))
   } catch (error) { next(error) }
@@ -98,9 +84,10 @@ export async function updateProvider(req: Request, res: Response, next: NextFunc
       apiKey: z.string().trim().min(1).max(400).optional(),
       enabled: z.boolean().optional()
     }).parse(req.body)
+    const { kind } = await providerRepository.get(user(req), id)
     const updated = await providerRepository.update(user(req), id, {
       ...(body.name !== undefined ? { name: body.name } : {}),
-      ...(body.baseUrl !== undefined ? { base_url: validBaseUrl(body.baseUrl) } : {}),
+      ...(body.baseUrl !== undefined ? { base_url: normalizeBaseUrl(body.baseUrl, kind) } : {}),
       ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
       ...(body.apiKey ? { apiKey: body.apiKey } : {})
     })
@@ -173,7 +160,7 @@ export async function testModel(req: Request, res: Response, next: NextFunction)
       const route = await routeFor(user(req), ref)
       if (!route) return res.status(400).json({ ok: false, error: 'That model is not available. Fetch models and pick again.' })
       if (capability === 'chat') {
-        const result = await generate(route.provider, route.model, { messages: [{ role: 'user', content: 'Reply with exactly: OK' }], maxTokens: 512, timeoutMs: 45_000 })
+        const result = await generate(route.provider, route.model, { messages: [{ role: 'user', content: 'Reply with exactly: OK' }], maxTokens: 512, timeoutMs: 90_000 })
         return ok(`Answered: "${result.text.slice(0, 60)}"`)
       }
       if (capability === 'embedding') return ok(`Returned a ${(await embed(route.provider, route.model, 'Muse test')).length}-dimension vector.`)

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { classifyGeminiModel, classifyOpenAiModel } from './discovery.js'
+import { classifyGeminiModel, classifyOpenAiModel, discoverModels } from './discovery.js'
 import { generate, toJsonSchema, type ChatMessage } from './llm.js'
 import { pcmToWav } from './media.js'
+import { providerRepository } from './repository.js'
 import { parseRef, type ResolvedProvider } from './types.js'
+import { complete } from '../ai.service.js'
 
 const provider = (kind: ResolvedProvider['kind'], base_url: string | null = null): ResolvedProvider => ({
   id: '11111111-1111-1111-1111-111111111111', user_id: 'u', kind, name: kind, base_url, enabled: true, models: [], last_fetched_at: null, last_error: null, key_hint: null, apiKey: 'sk-test'
@@ -40,6 +42,22 @@ test('OpenAI-style models are sorted by what they do', () => {
   assert.deepEqual(classifyOpenAiModel('dall-e-3'), [])
   assert.deepEqual(classifyOpenAiModel('omni-moderation-latest'), [])
   assert.deepEqual(classifyOpenAiModel('llama-3.3-70b-versatile'), ['chat']) // Groq etc.
+  // Local servers: file names, instruct tunes, embedding models without "embed" in the name.
+  assert.deepEqual(classifyOpenAiModel('Llama-3.1-8B-Instruct-Q4_K_M.gguf'), ['chat'])
+  assert.deepEqual(classifyOpenAiModel('unsloth/Qwen3-8B-GGUF'), ['chat'])
+  assert.deepEqual(classifyOpenAiModel('gpt-3.5-turbo-instruct'), []) // completions only
+  assert.deepEqual(classifyOpenAiModel('BAAI/bge-m3'), ['embedding'])
+  assert.deepEqual(classifyOpenAiModel('all-MiniLM-L6-v2'), ['embedding'])
+})
+
+test('a local server without an API key lists its models and sends no auth header', async () => {
+  const fake = fakeFetch(() => ({ data: [{ id: 'Qwen3-8B-Instruct.gguf' }] }))
+  try {
+    const models = await discoverModels({ ...provider('openai_compatible', 'http://localhost:8080/v1'), apiKey: null })
+    assert.deepEqual(models, [{ id: 'Qwen3-8B-Instruct.gguf', capabilities: ['chat'] }])
+    assert.equal(new URL(fake.calls[0].url).pathname, '/v1/models')
+    assert.equal(fake.calls[0].headers.authorization, undefined)
+  } finally { fake.restore() }
 })
 
 test('Gemini models are sorted by their supported methods', () => {
@@ -138,4 +156,16 @@ test('Gemini TTS PCM is wrapped as a valid WAV', () => {
   assert.equal(wav.readUInt32LE(24), 24000)
   assert.equal(wav.readUInt32LE(40), 4800)
   assert.equal(wav.length, 44 + 4800)
+})
+
+test('without Gemini, a chosen server that is down is named, and no model asks to choose one', async () => {
+  const local = provider('openai_compatible', 'http://127.0.0.1:1/v1')
+  const original = providerRepository.resolved
+  const prefs = { chat: [`${local.id}:qwen3`], embedding: null, tts: null, tts_voice: null, stt: null }
+  try {
+    providerRepository.resolved = async () => ({ providers: [local], prefs })
+    await assert.rejects(complete('s', 'p', undefined, { userId: 'u' }), /Could not reach 127\.0\.0\.1:1/)
+    providerRepository.resolved = async () => ({ providers: [local], prefs: { ...prefs, chat: [] } })
+    await assert.rejects(complete('s', 'p', undefined, { userId: 'u' }), /Choose a chat model/)
+  } finally { providerRepository.resolved = original }
 })
