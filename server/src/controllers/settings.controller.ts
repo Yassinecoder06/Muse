@@ -53,7 +53,7 @@ export async function saveApiKey(req: Request, res: Response, next: NextFunction
     const result = await validateApiKey(apiKey)
     if (!result.valid) {
       res.status(400).json({
-        error: result.error || 'That API key is not valid for Ollama Cloud (ollama.com). Note: Local Ollama on your machine already works without any API key.'
+        error: result.error || 'That API key is not valid for Ollama Cloud (ollama.com). For a server on your own machine, use Settings → AI providers instead.'
       })
       return
     }

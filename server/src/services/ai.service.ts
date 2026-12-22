@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto'
 import { GoogleGenAI } from '@google/genai'
 import { env } from '../utils/env.js'
 import { settings } from './settings.repository.js'
-import { generateText } from './providers/router.js'
+import { chatRoutes, generateChain } from './providers/router.js'
 
 export const OLLAMA_CLOUD_URL = 'https://ollama.com'
 export const OLLAMA_LOCAL_URL = (env.OLLAMA_EMBEDDING_BASE_URL || 'http://localhost:11434').replace(/\/$/, '')
-export const AI_KEY_REQUIRED = 'Add your Gemini API key (or Ollama API key) in Settings to use AI features.'
+export const AI_KEY_REQUIRED = 'Choose a chat model in Settings → AI providers first: a local server or an API key.'
 
 export const GEMINI_MODEL_HIERARCHY = [
   'gemini-3.8-flash',      // Most capable preview reasoning flash model (20 free req/day)
@@ -24,7 +24,6 @@ export const GEMINI_FAST_MODEL = 'gemini-3.5-flash-lite'
 
 export const geminiModels = [...GEMINI_MODEL_HIERARCHY]
 
-export const LOCAL_MODEL = 'gemma4-ab-qat:e4b'
 export const curatedModels = ['beam:cloud', 'gpt-oss:120b-cloud', 'nemotron-3-super:cloud', 'gemma4:31b-cloud']
 export const ALLOWED_MODELS = [...geminiModels, ...curatedModels]
 
@@ -100,16 +99,14 @@ export function formatFriendlyAgentQuotaError(err: any): string {
     return `Beep boop! ⚠️ All AI model quotas have been exhausted for today across all fallback models.
 
 To continue chatting right away:
-- Add or switch to an **Ollama model** in Settings (⚙️)
+- Switch to another model in Settings (⚙️), for example one on your own machine
 - Or wait until your daily Google Gemini quota resets at midnight UTC.`
   }
   if (raw.includes('API_KEY_INVALID') || raw.includes('401') || raw.includes('403')) {
-    return 'Beep boop! ⚠️ Your Gemini API key was rejected or expired. Please check your key in **Settings** (⚙️).'
+    return 'Beep boop! ⚠️ Your API key was rejected or expired. Please check your key in **Settings** (⚙️).'
   }
   return `Beep boop! ⚠️ I had trouble connecting to the AI brain: ${raw.slice(0, 150)}. Please check your Settings or try again in a moment.`
 }
-
-export const cloudModelName = (name: string) => name?.replace(/-cloud$/, '').replace(/:cloud$/, '') || name
 
 export function isGeminiModel(name: string | undefined): boolean {
   if (!name) return false
@@ -132,55 +129,15 @@ export type HistoryItem = { role: 'user' | 'assistant'; text: string }
 
 export type KeyContext = string | {
   geminiKey?: string | null
-  ollamaKey?: string | null
   userId?: string
 }
 
-export function extractKeys(keyContext?: KeyContext): { geminiKey?: string; ollamaKey?: string; userId?: string } {
+export function extractKeys(keyContext?: KeyContext): { geminiKey?: string; userId?: string } {
   if (!keyContext) return {}
-  if (typeof keyContext === 'string') {
-    if (isGeminiKey(keyContext)) return { geminiKey: keyContext }
-    return { ollamaKey: keyContext }
-  }
+  if (typeof keyContext === 'string') return { geminiKey: keyContext }
   return {
     geminiKey: keyContext.geminiKey || undefined,
-    ollamaKey: keyContext.ollamaKey || undefined,
     userId: keyContext.userId
-  }
-}
-
-export async function getDefaultLocalModel(): Promise<string> {
-  return LOCAL_MODEL
-}
-
-export async function resolveModelAndEndpoint(
-  requestedModel: string | undefined,
-  apiKey: string | undefined
-): Promise<{ modelName: string; isCloud: boolean; apiKey?: string }> {
-  let selected = requestedModel
-  if (!selected) {
-    if (apiKey) {
-      selected = env.OLLAMA_CHAT_MODEL || 'gemma4:31b-cloud'
-    } else {
-      selected = LOCAL_MODEL
-    }
-  }
-
-  if (isCloudModel(selected)) {
-    if (!apiKey) {
-      throw new Error('Add your API key in Settings to use cloud AI models.')
-    }
-    return {
-      modelName: cloudModelName(selected),
-      isCloud: true,
-      apiKey
-    }
-  }
-
-  return {
-    modelName: LOCAL_MODEL,
-    isCloud: false,
-    apiKey: undefined
   }
 }
 
@@ -309,46 +266,26 @@ async function chat(
   keyContext: KeyContext | undefined,
   taskType: TaskType = 'general'
 ): Promise<string> {
-  const { geminiKey, ollamaKey, userId } = extractKeys(keyContext)
+  const { geminiKey, userId } = extractKeys(keyContext)
 
-  // 0. The user's own models (Settings → AI providers): chosen chat model,
-  // then their fallbacks. Returns null when none are set, or all failed.
-  if (userId) {
+  // 1. The user's own models (Settings → AI providers): chosen chat model,
+  // then their fallbacks.
+  const routes = userId ? await chatRoutes(userId, model) : []
+  if (userId && routes.length) {
     const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n')
     const turns = messages.filter((m): m is Message & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, content: m.content }))
-    const text = await generateText(userId, { system: system || undefined, messages: turns }, model, taskType).catch(() => null)
-    if (text !== null) return text
-  }
-  // A provider model ref ("<provider id>:<model>") means nothing to the
-  // built-in routing below.
-  if (model && /^[0-9a-f-]{36}:/i.test(model)) model = undefined
-
-  // 1. Try Gemini first if key is present (Gemini Priority)
-  if (geminiKey) {
-    const targetGeminiModel = getAutoRoutedGeminiModel(taskType, model)
     try {
-      return await callGemini(targetGeminiModel, messages, geminiKey, userId, taskType)
-    } catch (err: any) {
-      console.warn(`[AI Engine] Gemini API (${targetGeminiModel}) call failed, falling back to Ollama:`, err?.message || err)
-      // Fallback below
+      return (await generateChain(userId, routes, { system: system || undefined, messages: turns }, taskType)).result.text
+    } catch (error) {
+      if (!geminiKey) throw error // names the server or model that failed
     }
   }
 
-  // 2. Fallback to Ollama (cloud or local)
-  const fallbackModel = isGeminiModel(model) ? undefined : model
-  const { modelName, isCloud, apiKey: resolvedOllamaKey } = await resolveModelAndEndpoint(fallbackModel, ollamaKey)
+  // 2. Gemini's built-in cascade. getAutoRoutedGeminiModel ignores model refs
+  // ("<provider id>:<model>"), which mean nothing here.
+  if (geminiKey) return callGemini(getAutoRoutedGeminiModel(taskType, model), messages, geminiKey, userId, taskType)
 
-  const data = await queryOllama(
-    '/api/chat',
-    {
-      model: modelName,
-      stream: false,
-      messages,
-      options: { num_ctx: env.OLLAMA_NUM_CTX }
-    },
-    isCloud ? resolvedOllamaKey : undefined
-  )
-  return String(data.message?.content || '').trim()
+  throw Object.assign(new Error(AI_KEY_REQUIRED), { statusCode: 400 })
 }
 
 export async function complete(
@@ -359,46 +296,6 @@ export async function complete(
   taskType: TaskType = 'general'
 ): Promise<string> {
   return chat([{ role: 'system', content: system }, { role: 'user', content: prompt }], model, keyContext, taskType)
-}
-
-type ToolMessage = { content: string; tool_calls?: ToolCall[] }
-export async function chatWithTools(
-  messages: Message[],
-  tools: unknown,
-  model?: string,
-  keyContext?: KeyContext
-): Promise<ToolMessage> {
-  const { geminiKey, ollamaKey, userId } = extractKeys(keyContext)
-
-  // Try Gemini if configured
-  if (geminiKey) {
-    const targetModel = getAutoRoutedGeminiModel('chat', model)
-    try {
-      const content = await callGemini(targetModel, messages, geminiKey, userId, 'chat')
-      return { content }
-    } catch (err) {
-      console.warn('[AI Engine] Gemini chatWithTools fallback to Ollama:', err)
-    }
-  }
-
-  const fallbackModel = isGeminiModel(model) ? undefined : model
-  const { modelName, isCloud, apiKey: resolvedKey } = await resolveModelAndEndpoint(fallbackModel, ollamaKey)
-
-  const data = await queryOllama(
-    '/api/chat',
-    {
-      model: modelName,
-      stream: false,
-      messages,
-      tools,
-      options: { num_ctx: env.OLLAMA_NUM_CTX }
-    },
-    isCloud ? resolvedKey : undefined
-  )
-  return {
-    content: String(data.message?.content || ''),
-    tool_calls: Array.isArray(data.message?.tool_calls) ? data.message.tool_calls : undefined
-  }
 }
 
 function jsonArray(value: string) {

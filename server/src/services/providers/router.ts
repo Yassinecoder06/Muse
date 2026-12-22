@@ -8,7 +8,7 @@ import { parseRef, type ResolvedProvider } from './types.js'
 
 // Turns the user's model choices into calls. Every function returns null when
 // the user hasn't chosen a model for that job, so callers keep Muse's previous
-// behavior (Gemini cascade, local Ollama, Edge voices) until they do.
+// behavior (Gemini cascade, Edge voices) until they do.
 
 export type Route = { ref: string; provider: ResolvedProvider; model: string }
 
@@ -58,15 +58,9 @@ export async function generateChain(userId: string, routes: Route[], req: Genera
   throw lastError
 }
 
-/** Plain text generation through the user's chat models, or null if none are chosen / all failed. */
-export async function generateText(userId: string, req: GenerateRequest, requested?: string, taskType = 'general'): Promise<string | null> {
-  const routes = await chatRoutes(userId, requested)
-  if (!routes.length) return null
-  try {
-    return (await generateChain(userId, routes, req, taskType)).result.text
-  } catch {
-    return null // caller falls back to Muse's built-in routing
-  }
+/** Whether Muse can answer at all: a chosen chat model, or Gemini's built-in cascade. */
+export async function hasChatModel(userId: string, requested?: string): Promise<boolean> {
+  return (await chatRoutes(userId, requested)).length > 0 || Boolean(await settings.getGeminiKey(userId))
 }
 
 // ------------------------------------------------------------- Embeddings
