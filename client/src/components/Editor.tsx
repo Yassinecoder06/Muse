@@ -450,7 +450,7 @@ export function Editor({ note, onBack, save, refresh, trash, restore, permanentl
     window.clearTimeout(timer.current)
     if (activeVaultUser()) {
       if (!sessionStorage.getItem('muse-secure-ai-consent')) {
-        const accepted = window.confirm('Muse will send the decrypted text you selected for this action to Ollama using your saved API key. It is not saved by Muse. Continue?')
+        const accepted = window.confirm('Muse will send the decrypted text you selected for this action to the AI model you chose in Settings. It is not saved by Muse. Continue?')
         if (!accepted) return
         sessionStorage.setItem('muse-secure-ai-consent', 'accepted')
       }

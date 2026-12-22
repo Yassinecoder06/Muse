@@ -439,6 +439,11 @@ export const api = {
   updateTask: (id: string, data: Partial<Task>) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteTask: (id: string) => request<void>(`/tasks/${id}`, { method: 'DELETE' }),
 
+  // Reminders on the phone (ntfy)
+  phoneNotifications: () => request<PhoneNotificationSettings>('/notifications'),
+  savePhoneNotifications: (data: Omit<PhoneNotificationSettings, 'topic'>) => request<PhoneNotificationSettings>('/notifications', { method: 'PUT', body: JSON.stringify(data) }),
+  testPhoneNotification: () => request<{ ok: boolean }>('/notifications/test', { method: 'POST' }),
+
   // Schedule & Task Detection
   detectSchedule: (noteId?: string, raw?: { title: string; content: string }) => request<DetectionResult>(noteId ? `/notes/${noteId}/detect` : '/notes/detect', { method: 'POST', body: JSON.stringify({ ...raw, ...(chatModel() ? { model: chatModel() } : {}) }) }),
   applyDetections: (noteId: string | null, payload: { events: any[]; tasks: any[] }) => request<{ success: boolean; addedEvents: number; addedTasks: number }>(noteId ? `/notes/${noteId}/apply-detections` : '/notes/apply-detections', { method: 'POST', body: JSON.stringify(payload) }),
@@ -543,6 +548,7 @@ export const api = {
   deleteTemplate: (id: string) => request<void>(`/templates/${id}`, { method: 'DELETE' }),
 }
 
+export type PhoneNotificationSettings = { enabled: boolean; server: string; topic: string | null; hideText: boolean }
 export type AiCapability = 'chat' | 'embedding' | 'tts' | 'stt'
 export type AiCatalogModel = { ref: string; providerId: string; providerName: string; kind: string; model: string; label: string; capabilities: AiCapability[]; description?: string }
 export type AiProvider = {

@@ -22,6 +22,7 @@ const META: Record<string, ToolMeta> = {
   list_tasks: { title: 'List tasks', risk: 'read', scope: 'tasks' },
   update_task: { title: 'Update task', risk: 'write', scope: 'tasks' },
   create_calendar_event: { title: 'Create calendar event', risk: 'write', scope: 'calendar' },
+  update_calendar_event: { title: 'Update calendar event', risk: 'write', scope: 'calendar' },
   list_calendar_events: { title: 'List calendar events', risk: 'read', scope: 'calendar' },
   save_memory: { title: 'Save memory', risk: 'write', scope: 'memory' },
   get_memories: { title: 'Get memories', risk: 'read', scope: 'memory' },
