@@ -8,6 +8,8 @@ import { stripImages } from '../utils/images.js'
 import { createConfirmationToken } from './agent-confirmation.service.js'
 import { chronoReference, localDateString, normalizeClock, offsetMinutes } from '../utils/timezone.js'
 import { resolveReminder } from '../controllers/tasks.controller.js'
+import { resolveEventReminder } from '../controllers/calendar.controller.js'
+import { getNotificationSettings } from './notification.service.js'
 import { searchWeb } from './web-search.service.js'
 import { evaluateMath } from './calculator.service.js'
 import { executeInSandbox } from './sandbox.service.js'
@@ -188,24 +190,44 @@ export const agentToolDeclarations = [
   },
   {
     name: 'create_calendar_event',
-    description: 'Schedule a calendar event with a date, start time, optional end time, location, and description.',
+    description: 'Schedule a calendar event (meeting, appointment, ...), optionally with a reminder. If the user wants a reminder but did not say how long before, ask.',
     parameters: {
       type: 'OBJECT',
       properties: {
         title: { type: 'STRING', description: 'Title or summary of the event (e.g. "Meeting with Alex")' },
         start_time: {
           type: 'STRING',
-          description: 'ISO 8601 datetime (e.g. "2026-10-19T14:00:00Z") or natural language phrase (e.g. "tomorrow at 2pm", "Friday at 10am")'
+          description: 'The user\'s local time, without Z or offset (e.g. "2026-10-19T14:00"), or a natural language phrase (e.g. "tomorrow at 2pm", "Friday at 10am")'
         },
         end_time: {
           type: 'STRING',
-          description: 'Optional ISO 8601 end datetime (e.g. "2026-10-19T15:00:00Z") or duration'
+          description: 'Optional end, in the user\'s local time (e.g. "2026-10-19T15:00")'
         },
         all_day: { type: 'BOOLEAN', description: 'Whether this is an all-day event' },
         location: { type: 'STRING', description: 'Optional location or video call link' },
-        description: { type: 'STRING', description: 'Optional description or agenda details' }
+        description: { type: 'STRING', description: 'Optional description or agenda details' },
+        remind_minutes_before: { type: 'NUMBER', description: 'Notify the user\'s phone this many minutes before the start, e.g. 60 for "an hour before" (0 = at the start)' },
+        remind_at: { type: 'STRING', description: 'Exact reminder time instead, e.g. "today at 7:45pm"' }
       },
       required: ['title', 'start_time']
+    }
+  },
+  {
+    name: 'update_calendar_event',
+    description: 'Change a calendar event: move it, rename it, or add, change or remove its reminder. Only send what changes. Get the id from list_calendar_events.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        id: { type: 'STRING', description: 'The UUID of the event' },
+        title: { type: 'STRING', description: 'New title' },
+        start_time: { type: 'STRING', description: 'New start in the user\'s local time (e.g. "2026-10-19T14:00") or a phrase like "tomorrow at 2pm". The event keeps its length unless end_time is given.' },
+        end_time: { type: 'STRING', description: 'New end, in the user\'s local time' },
+        location: { type: 'STRING', description: 'New location or video call link' },
+        description: { type: 'STRING', description: 'New description' },
+        remind_minutes_before: { type: 'NUMBER', description: 'Notify the user\'s phone this many minutes before the start (0 = at the start, -1 = remove the reminder)' },
+        remind_at: { type: 'STRING', description: 'Exact reminder time instead, e.g. "today at 7:45pm"' }
+      },
+      required: ['id']
     }
   },
   {
@@ -519,6 +541,13 @@ function reminderArgs(args: Record<string, any>, zone: string): { reminder_minut
   return {}
 }
 
+// So the assistant doesn't promise a notification that will not come.
+async function reminderDelivery(userId: string, row: { reminder_at: string | null }) {
+  if (!row.reminder_at) return {}
+  const on = (await getNotificationSettings(userId).catch(() => null))?.enabled
+  return { reminder_delivery: on ? 'Muse will notify the user\'s phone.' : 'Phone notifications are off, so this only rings while Muse is open. The user can turn them on in Muse → Settings → General.' }
+}
+
 function confirmationRequest(
   userId: string,
   name: string,
@@ -772,7 +801,7 @@ export async function executeAgentTool(
         return {
           toolName: name,
           args,
-          result: { success: true, task: data },
+          result: { success: true, task: data, ...await reminderDelivery(userId, data) },
           actionCard: {
             type: 'task',
             id: data.id,
@@ -837,7 +866,7 @@ export async function executeAgentTool(
         return {
           toolName: name,
           args,
-          result: { success: true, task: data },
+          result: { success: true, task: data, ...await reminderDelivery(userId, data) },
           actionCard: {
             type: 'task_updated',
             id: data.id,
@@ -878,7 +907,8 @@ export async function executeAgentTool(
             end_time: endDate ? endDate.toISOString() : null,
             all_day: allDay,
             location,
-            description
+            description,
+            ...resolveEventReminder({ start_time: startDate.toISOString(), ...reminderArgs(args, zone) }, null)
           })
           .select()
           .single()
@@ -887,7 +917,7 @@ export async function executeAgentTool(
         return {
           toolName: name,
           args,
-          result: { success: true, event: data },
+          result: { success: true, event: data, ...await reminderDelivery(userId, data) },
           actionCard: {
             type: 'event',
             id: data.id,
@@ -897,6 +927,40 @@ export async function executeAgentTool(
             location: data.location,
             data: data
           }
+        }
+      }
+
+      case 'update_calendar_event': {
+        const id = String(args.id)
+        const { data: current, error: currentError } = await supabase.from('events').select('start_time, end_time, reminder_minutes_before').eq('id', id).eq('user_id', userId).maybeSingle()
+        if (currentError) throw currentError
+        if (!current) throw new Error('Event not found.')
+
+        const patch: Record<string, any> = {}
+        for (const key of ['title', 'location', 'description']) if (typeof args[key] === 'string') patch[key] = args[key].trim()
+        if (patch.title === '') throw new Error('The title cannot be empty.')
+        const when = (key: 'start_time' | 'end_time', reference?: Date) => {
+          const { date, isAllDay } = resolveDateTime(String(args[key]), zone, reference)
+          if (!date) throw new Error(`Could not understand the time "${args[key]}". Nothing was changed.`)
+          patch[key] = date.toISOString()
+          return { date, isAllDay }
+        }
+        if (args.start_time) {
+          const { date: start, isAllDay } = when('start_time')
+          patch.all_day = isAllDay
+          if (!args.end_time && current.end_time) patch.end_time = new Date(start.getTime() + Date.parse(current.end_time) - Date.parse(current.start_time)).toISOString()
+        }
+        if (args.end_time) when('end_time', new Date(patch.start_time ?? current.start_time))
+        Object.assign(patch, resolveEventReminder({ ...(patch.start_time ? { start_time: patch.start_time } : {}), ...reminderArgs(args, zone) }, current))
+        if (!Object.keys(patch).length) throw new Error('Nothing to change was given.')
+
+        const { data, error } = await supabase.from('events').update(patch).eq('id', id).eq('user_id', userId).select().single()
+        if (error) throw error
+        return {
+          toolName: name,
+          args,
+          result: { success: true, event: data, ...await reminderDelivery(userId, data) },
+          actionCard: { type: 'event', id: data.id, title: data.title, startTime: data.start_time, endTime: data.end_time, location: data.location, data }
         }
       }
 

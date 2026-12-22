@@ -1,4 +1,5 @@
 import { Bot, Check, Moon, Sun, User } from 'lucide-react'
+import { PhoneNotifications } from '../../../components/PhoneNotifications'
 import { SettingsCard, SettingsRow, SettingsSection, SettingsSwitch } from '../ui'
 
 export interface GeneralSectionProps {
@@ -136,6 +137,8 @@ export function GeneralSection({
           </div>
         </div>
       </SettingsCard>
+
+      <PhoneNotifications/>
 
       <SettingsCard title="Bip" icon={<Bot size={16}/>}>
         <SettingsRow label="Show Bip the robot" description="A companion that moves around the screen and helps you.">

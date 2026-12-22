@@ -3,6 +3,7 @@ import { supabase } from '../supabase/client.js'
 import { mcpPublicUrl } from '../utils/env.js'
 import { approvalCanBeDecided, validAccessRow } from './oauth-logic.js'
 import type { Approval, ApprovalMode } from './internal.js'
+import { isValidTimezone } from '../utils/timezone.js'
 export { onModeChange } from './internal-crypto.js'
 
 const db = supabase as unknown as { from: (table: string) => any }
@@ -206,4 +207,22 @@ export async function saveUndoSnapshot(input: {
 export async function getMcpSettings(userId: string): Promise<{ defaultMode: ApprovalMode; timezone: string }> {
   const row = checked(await db.from('mcp_settings').select('default_mode,timezone').eq('user_id', userId).maybeSingle())
   return { defaultMode: (row?.default_mode || 'minimal') as ApprovalMode, timezone: row?.timezone || 'UTC' }
+}
+
+const zoneKnown = new Set<string>()
+/**
+ * MCP clients don't send a timezone, so "8:00" is read in the saved one. Take it
+ * from the web app until the owner sets one; 'UTC' is the untouched default.
+ */
+export async function rememberTimezone(userId: string, zone: string | undefined) {
+  if (!zone || zone === 'UTC' || zoneKnown.has(userId) || zone.length > 64 || !isValidTimezone(zone)) return
+  zoneKnown.add(userId)
+  try {
+    const row = checked(await db.from('mcp_settings').select('timezone').eq('user_id', userId).maybeSingle())
+    if (row && row.timezone !== 'UTC') return
+    checked(await db.from('mcp_settings').upsert({ user_id: userId, timezone: zone, updated_at: new Date().toISOString() }).select('user_id').single())
+  } catch (error) {
+    zoneKnown.delete(userId)
+    console.warn('[mcp] Could not save the timezone', error)
+  }
 }
