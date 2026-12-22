@@ -515,7 +515,7 @@ enqueuing an AI job and sanitizes approved image URLs correctly.
 If legacy notes still point at `/uploads/...`, keep the Express legacy static
 route and avoid deleting `server/uploads` until those notes are migrated.
 
-## Docker server cannot reach local Ollama or Qdrant indexing fails
+## Docker server cannot reach a local model server, or Qdrant indexing fails
 
 ### Symptoms
 
@@ -548,20 +548,19 @@ Confirm the exact host-gateway IP seen by the current container:
 docker compose exec -T server getent hosts host.docker.internal
 ```
 
-Muse includes an `ollama-bridge` Compose service for Linux. It listens only on
-Docker's host-gateway address and forwards to host Ollama's loopback API, so
-you do **not** need to bind Ollama to `0.0.0.0` or change its system service.
-Start it with the rest of the stack, then recreate the Muse server so it
-receives the corrected environment:
+If the address resolves but the connection is refused, the model server only
+listens on `127.0.0.1`. Make it listen on `0.0.0.0` (llama.cpp:
+`--host 0.0.0.0`, Ollama: `OLLAMA_HOST=0.0.0.0`) and check again. The same
+applies to any server added in **Settings → AI providers**, where `localhost`
+means the machine running Docker:
 
 ```bash
-docker compose up -d --build ollama-bridge server
-docker compose exec -T server node -e "fetch('http://host.docker.internal:11434/api/tags').then(r => console.log(r.status))"
+docker compose exec -T server node -e "fetch('http://host.docker.internal:8080/v1/models').then(r => console.log(r.status))"
 ```
 
-Expect `200`, and ensure `nomic-embed-text:latest` appears in the returned
-model list. If Docker's gateway address changes, set `OLLAMA_BRIDGE_HOST` to
-the address returned by `getent` and recreate `ollama-bridge`.
+Expect `200`. A firewall on the host can also block this. Listening on
+`0.0.0.0` opens the server to your network, so set an API key on it if others
+share that network.
 
 ## Research reports show `Fetch failed`
 

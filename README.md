@@ -45,10 +45,10 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
 ### Tasks, calendar & reminders
 - **Tasks** with due dates, times, priorities and links to notes; **calendar** with month view and natural-language quick add ("Gym tomorrow at 20h").
 - **Schedule detector**: finds dates, appointments and to-dos in a note and adds them in one click.
-- **Reminders with Bip alarms**: ring at the due time, N minutes before, or at an exact time. On the web: an animated Bip alert with a live countdown, alarm sound and browser notification.
+- **Reminders with Bip alarms**: ring at the due time, N minutes before, or at an exact time. For tasks and calendar events. On the web: an animated Bip alert with a live countdown, alarm sound and browser notification. On your phone: a push through the free [ntfy](https://ntfy.sh) app, even when Muse is closed and whichever AI set the reminder.
 
 ### Bring your own AI
-- **Any provider, any number of keys**: Google Gemini, OpenAI, Anthropic (Claude), Ollama Cloud, Ollama (Local), and any OpenAI- or Anthropic-compatible API (Groq, Mistral, DeepSeek, OpenRouter, LM Studio, …). Keys are encrypted in Supabase Vault.
+- **Any local model or API**: paste the address of your own server (llama.cpp, Unsloth, LM Studio, vLLM, Ollama, …) or use keys for Google Gemini, OpenAI, Anthropic (Claude), Ollama Cloud and any OpenAI- or Anthropic-compatible API (Groq, Mistral, DeepSeek, OpenRouter, …). Keys are encrypted in Supabase Vault.
 - **Fetch models**: one click lists every model your keys can use, sorted into chat, embeddings, text-to-speech and speech-to-text, next to built-in options (Edge neural voices, browser speech, local-Ollama embeddings).
 - **Pick a model per job**: chat model with ordered fallbacks, embedding model (your notes are re-indexed automatically), read-aloud model and voice, dictation model, each with a **Test** button.
 - **Quota resilient**: models that hit their quota are skipped for a while, so answers stay fast.
@@ -124,7 +124,7 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
    ```
 
    Then open **Settings → AI providers** (`http://localhost:8080/settings/ai`),
-   add your keys (or just local Ollama), click **Fetch models**, and pick a
+   add your local server or your keys, click **Fetch models**, and pick a
    model for each job.
 
 4. Install and run Muse for hot-reload development:
@@ -328,15 +328,23 @@ references) — in both light and dark themes, and preserved in PDF/DOCX exports
 
 ## AI configuration
 
-### AI providers (bring your own keys)
+### AI providers (local models or your own keys)
 
 Open **Settings → AI providers**:
 
-1. **Add provider**: choose Google Gemini, OpenAI, Anthropic (Claude), Ollama Cloud, Ollama (Local), or an OpenAI-/Anthropic-compatible API. Compatible providers need a name and base URL, for example Groq `https://api.groq.com/openai/v1`, Mistral `https://api.mistral.ai/v1`, DeepSeek `https://api.deepseek.com/v1`, OpenRouter `https://openrouter.ai/api/v1`, or LM Studio `http://localhost:1234/v1`. Keys are stored in Supabase Vault and only their last 4 characters are ever shown.
+1. **Add provider**: for a model on your own machine choose **Local or custom server** and paste its address: llama.cpp `http://localhost:8080/v1`, LM Studio `http://localhost:1234/v1`, vLLM `http://localhost:8000/v1`, Ollama `http://localhost:11434/v1`, or the address Unsloth prints when it starts. Add a key only if the server asks for one. The same option takes cloud APIs such as Groq `https://api.groq.com/openai/v1` or OpenRouter `https://openrouter.ai/api/v1`; Google Gemini, OpenAI, Anthropic (Claude) and Ollama have their own entries. Keys are stored in Supabase Vault and only their last 4 characters are ever shown.
 2. **Fetch models**: Muse asks every provider which models your key can use and sorts them into chat, embedding, text-to-speech and speech-to-text. A rejected key shows an error on that provider's card.
 3. **Which model does what**: choose a chat model and its fallbacks (tried in order), an embedding model, a read-aloud model and voice, and a dictation model, then **Save choices**. Each has a **Test** button.
 
-Leaving a choice empty keeps Muse's automatic behavior (Gemini cascade, then Ollama; local-Ollama embeddings; Edge voices). Changing the embedding model rebuilds your search index in the background; each embedding model has its own Qdrant collection, so switching back is safe. Local Ollama's address is resolved by the server (`host.docker.internal` in Docker, `localhost` in development). Base URLs may point to private network addresses (for local and LAN models), but never to Muse's own internal services.
+Leaving the chat model empty uses Gemini if you added its key; without an embedding model, search matches keywords instead of meaning. If your chosen chat models all fail and a Gemini key is saved, Muse falls back to Gemini; remove that key to stay fully local. Changing the embedding model rebuilds your search index in the background; each embedding model has its own Qdrant collection, so switching back is safe. When Muse runs in Docker, `localhost` in an address means the machine running Docker, so the model server must listen on `0.0.0.0` (llama.cpp: `--host 0.0.0.0`; Ollama: `OLLAMA_HOST=0.0.0.0`), not only on `127.0.0.1`. Base URLs may point to private network addresses (for local and LAN models), but never to Muse's own internal services.
+
+### Reminders on your phone
+
+1. In **Settings → General → Phone notifications**, turn on **Send reminders to my phone**.
+2. Install the ntfy app (Android or iPhone), subscribe to the private topic Muse shows, and press **Send test**.
+3. Tell any connected AI, or Bip, "meeting tomorrow at 8, remind me an hour before".
+
+Muse sends the notification itself, so it must be running at that moment. The reminder text passes through the ntfy server; turn on **Hide reminder text** or use your own ntfy server to avoid that. Opening Muse once also saves your timezone for MCP clients (change it in **Settings → Connected apps**).
 
 ### Secure Vault, passkeys, and recovery keys
 
@@ -385,12 +393,10 @@ Each embedding model gets its own Qdrant collection, sized to that model, so cha
 
 Optional AI tuning variables in `.env` (used when no choice is saved in Settings):
 
-- `OLLAMA_CHAT_MODEL` — the fallback chat model when the app does not send one (default `gemma4:31b-cloud`).
-- `OLLAMA_NUM_CTX` — the context window in tokens passed to the chat model (default `32768`). It also sets the character budget used to assemble retrieved context for "Ask my notes", so longer windows allow more notes per answer.
+- `OLLAMA_NUM_CTX` — the context window in tokens passed to Ollama models (default `32768`). It also sets the character budget used to assemble retrieved context for "Ask my notes", so longer windows allow more notes per answer.
 - `RAG_TOP_K` — how many Qdrant matches "Ask my notes" retrieves per question (default `10`).
-- `OLLAMA_EMBEDDING_BASE_URL` / `OLLAMA_EMBEDDING_MODEL` — the local Ollama used for host-run development and embeddings only.
+- `OLLAMA_EMBEDDING_BASE_URL` / `OLLAMA_EMBEDDING_MODEL` — used only by the **Local Ollama (automatic)** embedding choice.
 - `OLLAMA_EMBEDDING_BASE_URL_DOCKER` — optional Compose-server override; defaults to `http://host.docker.internal:11434`.
-- `OLLAMA_BRIDGE_HOST` — Linux Docker host-gateway address used by the private `ollama-bridge` service (default `172.17.0.1`).
 
 ## REST API
 

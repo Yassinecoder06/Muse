@@ -56,10 +56,10 @@ export async function detectFromNote(req: Request, res: Response, next: NextFunc
     let events: any[] = []
     let tasks: any[] = []
 
-    // 1. Always attempt AI extraction (works with local Ollama or cloud key)
+    // 1. Always attempt AI extraction
     const model = typeof req.body.model === 'string' ? req.body.model : undefined
-    const { geminiKey, ollamaKey } = await settings.getEffectiveAiKeys(req.userId!)
-    const keyContext = { geminiKey, ollamaKey, userId: req.userId! }
+    const geminiKey = await settings.getGeminiKey(req.userId!)
+    const keyContext = { geminiKey, userId: req.userId! }
     let aiSucceeded = false
 
     try {

@@ -29,6 +29,9 @@ export class ProviderCallError extends Error {
 }
 
 const DEFAULT_TIMEOUT_MS = 120_000
+// A model on the owner's CPU can take minutes. Node's fetch gives up on its own at 300 s.
+const LOCAL_TIMEOUT_MS = 290_000
+const timeoutFor = (p: ResolvedProvider, req: GenerateRequest) => req.timeoutMs ?? (p.kind === 'openai_compatible' || p.kind === 'ollama_local' ? LOCAL_TIMEOUT_MS : DEFAULT_TIMEOUT_MS)
 let callCounter = 0
 const newCallId = () => `call_${Date.now().toString(36)}_${(callCounter++).toString(36)}`
 
@@ -174,7 +177,7 @@ async function openAiGenerate(p: ResolvedProvider, model: string, req: GenerateR
       messages,
       ...(req.tools?.length ? { tools: req.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: toJsonSchema(t.parameters) } })) } : {})
     }),
-    timeoutMs: req.timeoutMs
+    timeoutMs: timeoutFor(p, req)
   })
   const message = data.choices?.[0]?.message || {}
   const toolCalls = (message.tool_calls || []).map((c: any) => ({ id: c.id || newCallId(), name: c.function?.name, args: parseArgs(c.function?.arguments) }))
@@ -273,7 +276,7 @@ async function ollamaGenerate(p: ResolvedProvider, model: string, req: GenerateR
       ...(req.tools?.length ? { tools: req.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: toJsonSchema(t.parameters) } })) } : {}),
       options: { num_ctx: env.OLLAMA_NUM_CTX || 32768 }
     }),
-    timeoutMs: req.timeoutMs
+    timeoutMs: timeoutFor(p, req)
   })
   const message = data.message || {}
   const toolCalls = (message.tool_calls || []).map((c: any) => ({ id: newCallId(), name: c.function?.name, args: parseArgs(c.function?.arguments) }))

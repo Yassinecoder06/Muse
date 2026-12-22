@@ -1,8 +1,9 @@
 import type { Request, Response, NextFunction } from 'express'
 import { z } from 'zod'
 import { jobs } from '../services/ai-job.service.js'
-import { AI_KEY_REQUIRED, ai, fetchAccountUsage, listModels as getModels, OLLAMA_LOCAL_URL, isCloudModel, isGeminiModel } from '../services/ai.service.js'
+import { AI_KEY_REQUIRED, ai, fetchAccountUsage, listModels as getModels, isCloudModel, isGeminiModel } from '../services/ai.service.js'
 import { settings } from '../services/settings.repository.js'
+import { hasChatModel } from '../services/providers/router.js'
 import { supabase } from '../supabase/client.js'
 import { researchArtifacts, researchDocuments } from '../services/research-document.repository.js'
 import { extractResearchDocument } from '../services/research-document.service.js'
@@ -24,21 +25,13 @@ const secureRun = z.object({
   model
 })
 const user = (req: Request) => req.userId!
-async function requireKey(userId: string) {
-  if (await settings.hasGeminiKey(userId)) return
-  if (await settings.hasKey(userId)) return
-  try {
-    const res = await fetch(`${OLLAMA_LOCAL_URL}/api/tags`, { method: 'GET' })
-    if (res.ok) return
-  } catch {}
-  const error = new Error('No Gemini or Ollama API key configured in Settings, and no local Ollama found on port 11434.')
-  ;(error as any).statusCode = 400
-  throw error
+async function requireChatModel(userId: string, requested?: string) {
+  if (!await hasChatModel(userId, requested)) throw Object.assign(new Error(AI_KEY_REQUIRED), { statusCode: 400 })
 }
 export async function enqueue(req: Request, res: Response, next: NextFunction) {
   try {
     const body = job.parse(req.body)
-    await requireKey(user(req))
+    await requireChatModel(user(req), body.model)
     res.status(202).json(await jobs.enqueue(user(req), body.noteId ?? null, body.type, body))
   } catch (error) { next(error) }
 }
@@ -78,16 +71,9 @@ export async function active(req: Request, res: Response, next: NextFunction) { 
 export async function secureStream(req: Request, res: Response, next: NextFunction) {
   try {
     const body = secureRun.parse(req.body)
-    const { geminiKey, ollamaKey } = await settings.getEffectiveAiKeys(user(req))
-    if (!geminiKey && !ollamaKey) {
-      try {
-        const res = await fetch(`${OLLAMA_LOCAL_URL}/api/tags`, { method: 'GET' })
-        if (!res.ok) throw new Error()
-      } catch {
-        res.status(400).json({ error: AI_KEY_REQUIRED }); return
-      }
-    }
-    const keyContext = { geminiKey, ollamaKey, userId: user(req) }
+    await requireChatModel(user(req), body.model)
+    const geminiKey = await settings.getGeminiKey(user(req))
+    const keyContext = { geminiKey, userId: user(req) }
     res.status(200).set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     res.flushHeaders()
     // Closing the tab ends the request; stop before starting the next model
@@ -128,8 +114,8 @@ export async function secureStream(req: Request, res: Response, next: NextFuncti
   }
 }
 export async function listModels(_req: Request, res: Response, next: NextFunction) { try { res.json(await getModels()) } catch (error) { next(error) } }
-export async function askNote(req: Request, res: Response, next: NextFunction) { try { const body = z.object({ noteId: z.string().uuid(), question: z.string().min(1).max(2000), history, model }).parse(req.body); await requireKey(user(req)); res.status(202).json(await jobs.enqueue(user(req), body.noteId, 'ask_note', { question: body.question, history: body.history, model: body.model })) } catch (error) { next(error) } }
-export async function askSearch(req: Request, res: Response, next: NextFunction) { try { const { question, history: turns, model: chatModel } = z.object({ question: z.string().min(1).max(2000), history, model }).parse(req.body); await requireKey(user(req)); res.status(202).json(await jobs.enqueue(user(req), null, 'ask_search', { question, history: turns, model: chatModel })) } catch (error) { next(error) } }
+export async function askNote(req: Request, res: Response, next: NextFunction) { try { const body = z.object({ noteId: z.string().uuid(), question: z.string().min(1).max(2000), history, model }).parse(req.body); await requireChatModel(user(req), body.model); res.status(202).json(await jobs.enqueue(user(req), body.noteId, 'ask_note', { question: body.question, history: body.history, model: body.model })) } catch (error) { next(error) } }
+export async function askSearch(req: Request, res: Response, next: NextFunction) { try { const { question, history: turns, model: chatModel } = z.object({ question: z.string().min(1).max(2000), history, model }).parse(req.body); await requireChatModel(user(req), chatModel); res.status(202).json(await jobs.enqueue(user(req), null, 'ask_search', { question, history: turns, model: chatModel })) } catch (error) { next(error) } }
 export async function usage(req: Request, res: Response, next: NextFunction) {
   try {
     const userId = user(req)

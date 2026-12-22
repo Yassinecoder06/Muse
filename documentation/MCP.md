@@ -16,7 +16,7 @@ https://muse-mcp.yassinejemmali.me/mcp
 
 `muse-mcp` is implemented over Streamable HTTP (`POST`, `GET`, `DELETE /mcp`) using `@modelcontextprotocol/sdk`. It provides:
 
-- **Tools**: Shared tool registry covering notes (`search_notes`, `read_note`, `create_note`, `update_note`, `trash_note`), tasks (`list_tasks`, `create_tasks`, `update_task`, `delete_task`), calendar (`list_calendar_events`, `create_calendar_event`), memory (`get_memories`, `save_memory`), templates, calculation, and asynchronous jobs (`start_research`, `generate_image`, `get_job_status`).
+- **Tools**: Shared tool registry covering notes (`search_notes`, `read_note`, `create_note`, `update_note`, `trash_note`), tasks (`list_tasks`, `create_tasks`, `update_task`, `delete_task`), calendar (`list_calendar_events`, `create_calendar_event`, `update_calendar_event`), memory (`get_memories`, `save_memory`), templates, calculation, and asynchronous jobs (`start_research`, `generate_image`, `get_job_status`).
 - **Resources**: Direct URI access to your workspace data:
   - `muse://notes/{id}` — Content and metadata of a specific note
   - `muse://notes/recent` — Recently modified notes
@@ -171,6 +171,12 @@ In your `settings.json`:
   }
 }
 ```
+
+---
+
+## Reminders on your phone
+
+MCP servers cannot push notifications through the ChatGPT or Claude apps, so Muse sends them itself through [ntfy](https://ntfy.sh). Turn it on in **Settings → General → Phone notifications**, then say "meeting tomorrow at 8, remind me an hour before". `create_calendar_event`, `update_calendar_event`, `create_task` and `update_task` accept `remind_minutes_before` or `remind_at`. Times are read in the timezone under **Settings → Connected apps**, which Muse fills in the first time you open the web app.
 
 ---
 

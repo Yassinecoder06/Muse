@@ -83,6 +83,7 @@ services:
       SUPABASE_URL: http://nginx:80
       QDRANT_URL: http://qdrant:6333
       OLLAMA_EMBEDDING_BASE_URL: ${OLLAMA_EMBEDDING_BASE_URL_DOCKER:-http://host.docker.internal:11434}
+      HOST_GATEWAY: host.docker.internal
     depends_on:
       migrate: { condition: service_completed_successfully }
       nginx: { condition: service_started }
