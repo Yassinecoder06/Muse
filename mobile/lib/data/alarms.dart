@@ -39,6 +39,17 @@ int alarmId(String id) {
 List<Entry> planAlarms(List<Entry> entries, DateTime now) =>
     ([for (final e in entries) if (!e.done && (e.reminderAt?.isAfter(now) ?? false)) e]..sort((a, b) => a.reminderAt!.compareTo(b.reminderAt!))).take(200).toList();
 
+const lateFor = Duration(minutes: 5);
+
+/// Alarms that were due before the phone heard of them, such as "in one minute"
+/// asked from ChatGPT. Late is better than silent. [planned] is what this phone
+/// had already set, by id; null on the first sync.
+List<Entry> lateAlarms(List<Entry> entries, Map<String, dynamic>? planned, DateTime now) =>
+    [for (final e in recentReminders(entries, now)) if (planned != null && e.ring && planned[e.id] != isoUtc(e.reminderAt!)) e];
+
+List<Entry> recentReminders(List<Entry> entries, DateTime now) =>
+    [for (final e in entries) if (!e.done && e.reminderAt != null && !e.reminderAt!.isAfter(now) && now.difference(e.reminderAt!) < lateFor) e];
+
 String alarmLine(Entry e) {
   final when = e.when;
   final time = when == null ? '' : e.allDay ? DateFormat.MMMEd().format(when) : '${DateFormat.MMMEd().format(when)}, ${DateFormat.Hm().format(when)}';
@@ -113,7 +124,7 @@ class Alarms {
 
   /// Makes the phone's alarms match [entries]. Returns those that are set.
   Future<List<Entry>> schedule(List<Entry> entries) async {
-    final wanted = planAlarms(entries, DateTime.now());
+    final now = DateTime.now(), wanted = planAlarms(entries, now), recent = recentReminders(entries, now);
     if (!(await _android?.areNotificationsEnabled() ?? false)) return []; // nothing would show: let ntfy handle them
     final sound = await db.get('sound') ?? '';
     final exact = await _android?.canScheduleExactNotifications() ?? false;
@@ -121,7 +132,8 @@ class Alarms {
     final mark = '$sound|$exact';
     final same = await db.get('alarm_mark') == mark;
     final pending = {for (final p in await plugin.pendingNotificationRequests()) p.id: p.payload};
-    final keep = {for (final e in wanted) alarmId(e.id), alarmId(testAlarmId)};
+    // Recent ones too: they may be about to ring.
+    final keep = {for (final e in [...wanted, ...recent]) alarmId(e.id), alarmId(testAlarmId)};
     for (final id in pending.keys) {
       if (!keep.contains(id)) await plugin.cancel(id: id);
     }
@@ -135,6 +147,13 @@ class Alarms {
         // Not confirmed to Muse, so ntfy covers it.
       }
     }
+    final before = await db.get('planned'), planned = before == null ? null : jsonDecode(before) as Map<String, dynamic>;
+    for (final e in lateAlarms(entries, planned, now)) {
+      try {
+        await _set(alarmId(e.id), e.title, alarmLine(e), DateTime.now().add(const Duration(seconds: 2)), true, _payload(e), e.type);
+      } catch (_) {/* ntfy already has it */}
+    }
+    await db.set('planned', jsonEncode({for (final e in [...set, ...recent]) e.id: isoUtc(e.reminderAt!)}));
     await db.set('alarm_mark', mark);
     return exact ? set : []; // "about then" is not good enough to switch ntfy off
   }
