@@ -22,7 +22,7 @@ android {
 
     defaultConfig {
         applicationId = "app.muse.muse_mobile"
-        minSdk = flutter.minSdkVersion
+        minSdk = 26 // ListenService: foreground services and notification channels
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
