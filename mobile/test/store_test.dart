@@ -14,7 +14,7 @@ void main() {
   final soon = DateTime.now().add(const Duration(days: 1));
   Map<String, dynamic> alarm(String text) => {'text': text, 'due_date': dateKey(soon), 'due_time': '07:30', 'reminder_minutes_before': 0, 'reminder_ring': true};
 
-  test('an alarm is set at once, reaches Muse, and is confirmed to it', () async {
+  test('an alarm is set at once, and reaches Muse', () async {
     final (store, _) = await signedInStore(muse);
     final id = await store.saveEntry('task', alarm('Wake up'));
     final e = store.entries.single;
@@ -22,7 +22,8 @@ void main() {
     expect(e.reminderAt, DateTime(soon.year, soon.month, soon.day, 7, 30));
     await store.sync();
     expect(muse.data['tasks']![id]!['text'], 'Wake up');
-    expect((store.onPhone, muse.phone), ({id}, {'name': 'Android phone'}));
+    expect(store.onPhone, {id});
+    expect(muse.phone, {'name': 'Android phone'});
   });
 
   test('changes made offline are kept in order and sent later', () async {
