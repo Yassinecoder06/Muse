@@ -18,7 +18,7 @@ class AlarmsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now(), plan = planAlarms(store.entries, now), scheme = Theme.of(context).colorScheme;
+    final now = DateTime.now(), seen = <String>{}, plan = [for (final e in planAlarms(store.entries, now)) if (seen.add(e.id)) e], scheme = Theme.of(context).colorScheme;
     if (plan.isEmpty) return ListView(physics: const AlwaysScrollableScrollPhysics(), children: const [EmptyState(Icons.alarm, 'Nothing will ring', 'Tap + and choose Alarm. Alarms you ask ChatGPT, Claude or Gemini for appear here too.')]);
     return ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 0, 16, 96), children: [
       for (final (i, e) in plan.indexed) ...[
@@ -43,8 +43,8 @@ class AlarmsPage extends StatelessWidget {
                     const SizedBox(height: 4),
                     Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 5, children: [
                       Icon(e.type.icon, size: 15, color: e.type.color(context)),
-                      Text([e.type.word, if (e.type != EntryType.alarm && e.when != null && !e.allDay) 'at ${clock.format(e.when!)}'].join(' '), style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
-                      if (store.onPhone.contains(e.id)) ...[const Icon(Icons.check, size: 15, color: Color(0xFF2E9E6B)), Text('Set on this phone', style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant))]
+                      Text([e.type.word, if (e.type != EntryType.alarm && e.when != null && !e.allDay) 'at ${clock.format(e.when!)}', if (e.series?.repeat case final r?) '· ${r.label}'].join(' '), style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+                      if (store.onPhone.contains(e.key)) ...[const Icon(Icons.check, size: 15, color: Color(0xFF2E9E6B)), Text('Set on this phone', style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant))]
                       else ...[Icon(Icons.warning_amber, size: 15, color: scheme.error), Text('Not set: check Settings', style: TextStyle(fontSize: 13, color: scheme.error))],
                     ]),
                   ])),

@@ -32,9 +32,9 @@ class EntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final e = entry, scheme = Theme.of(context).colorScheme, color = e.type.color(context), when = e.when, at = e.reminderAt;
+    final e = entry, scheme = Theme.of(context).colorScheme, color = e.type.color(context), when = e.when, at = e.ringsAt(DateTime.now());
     final time = when == null ? null : e.allDay ? (e.isTask ? null : 'All day') : e.end != null && !e.isTask && dayOf(e.end!) == dayOf(when) && e.end != when ? '${clock.format(when)} – ${clock.format(e.end!)}' : clock.format(when);
-    final facts = [e.type.word, if (showDay && when != null) dayName(when), ?time, if (e.location.isNotEmpty) e.location].join(' · ');
+    final facts = [e.type.word, if (showDay && when != null) dayName(when), ?time, if (e.location.isNotEmpty) e.location, ?(e.series ?? e).repeat?.label].join(' · ');
     final coming = !e.done && at != null && at.isAfter(DateTime.now());
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -44,7 +44,10 @@ class EntryTile extends StatelessWidget {
           onTap: () => openEntry(context, store, e),
           child: Row(children: [
             Container(width: 5, height: 64, color: e.done ? scheme.outlineVariant : color),
-            if (e.isTask)
+            if (e.isTask && !e.done && e.day != null && e.day != e.series!.current(DateTime.now())!.day)
+              // Finishing a later time would skip those before it.
+              Padding(padding: const EdgeInsets.all(12), child: Icon(Icons.repeat, color: color, semanticLabel: 'Repeats'))
+            else if (e.isTask)
               IconButton(
                 tooltip: e.done ? 'Mark as not done' : 'Mark as done',
                 icon: Icon(e.done ? Icons.check_circle : Icons.radio_button_unchecked, color: e.done ? scheme.outline : color),

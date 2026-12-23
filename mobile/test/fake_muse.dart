@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:muse_mobile/data/alarms.dart';
 import 'package:muse_mobile/data/api.dart';
 import 'package:muse_mobile/data/db.dart';
 import 'package:muse_mobile/data/models.dart';
@@ -44,6 +45,11 @@ class FakeMuse {
             final row = rows[id];
             if (row == null) return json({'error': 'not found'}, 404);
             if (body!.containsKey('base_content') && body['base_content'] != row['content'] && body['content'] != row['content']) return json({'error': 'changed', 'code': 'edit_conflict', 'note': row}, 409);
+            if (row['repeat'] != null && body['done_for'] != null) {
+              final day = body['done_for'] as String;
+              row.addAll(body['completed'] == true ? Entry('task', row).finish(DateTime.parse(day)) : {'completed': false, 'due_date': day, 'last_done': null});
+              return json(remind(kind, row));
+            }
             row.addAll({...body}..remove('base_content'));
             if (!body.containsKey('reminder_at')) remind(kind, row);
             return json(row);
@@ -54,7 +60,7 @@ class FakeMuse {
 Future<(Store, Db)> signedInStore(FakeMuse muse, {Scheduler? schedule, String path = inMemoryDatabasePath}) async {
   sqfliteFfiInit();
   final db = await Db.open(databaseFactoryFfiNoIsolate, path);
-  final store = Store(db, schedule: schedule ?? (e) async => e.where((x) => x.reminderAt != null).toList(), connect: (server, session) => Api(server, session: session, client: muse.client));
+  final store = Store(db, schedule: schedule ?? (e, _) async => planAlarms(e, DateTime.now()), connect: (server, session) => Api(server, session: session, client: muse.client));
   await store.load();
   await store.signIn('https://muse.test', 'right');
   return (store, db);

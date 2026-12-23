@@ -37,13 +37,45 @@ export function dueMoment(task: Pick<Task, 'due_date' | 'due_time'>) {
 }
 
 /** What Bip rings for: a task or a calendar event with a reminder. */
-export type Alarm = { kind: 'task' | 'event'; id: string; text: string; reminder_at: string; due: Date | null }
+export type Alarm = { kind: 'task' | 'event'; id: string; text: string; reminder_at: string; due: Date | null; repeats: boolean; day?: string }
 
 export function alarmsFrom(tasks: Task[], events: CalendarEvent[]): Alarm[] {
   return [
-    ...tasks.flatMap(task => task.reminder_at && !task.completed ? [{ kind: 'task' as const, id: task.id, text: task.text, reminder_at: task.reminder_at, due: dueMoment(task) }] : []),
-    ...events.flatMap(event => event.reminder_at ? [{ kind: 'event' as const, id: event.id, text: event.title, reminder_at: event.reminder_at, due: new Date(event.start_time) }] : [])
+    ...tasks.flatMap(task => task.reminder_at && !task.completed ? [{ kind: 'task' as const, id: task.id, text: task.text, reminder_at: task.reminder_at, due: dueMoment(task), repeats: Boolean(task.repeat), ...(task.repeat && task.due_date ? { day: task.due_date } : {}) }] : []),
+    ...events.flatMap(event => event.reminder_at ? [{ kind: 'event' as const, id: event.id, text: event.title, reminder_at: event.reminder_at, due: new Date(event.start_time), repeats: Boolean(event.repeat) }] : [])
   ]
+}
+
+/** Rings again at `at`; for something that repeats, this time only. */
+export const snoozePatch = (alarm: Alarm, at: Date) => alarm.repeats ? { snoozed_until: at.toISOString() } : { reminder_at: at.toISOString() }
+
+/** A repeating task moves on when it is done, so the day that was finished gets a row of its own. */
+export const withDoneDays = (tasks: Task[]) => tasks.flatMap(task => task.repeat && task.last_done && !task.completed ? [task, { ...task, due_date: task.last_done, completed: true }] : [task])
+
+// How things repeat, in the calendar standard's words. The server owns the rules
+// (server/src/utils/repeat.ts); this only writes and names them.
+export const WEEKDAY_NAMES = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']
+export const WEEKDAYS = WEEKDAY_NAMES.slice(0, 5)
+
+export const buildRepeat = (freq: string, days: string[], until?: string | null) =>
+  [`FREQ=${freq}`, days.length && `BYDAY=${days.join(',')}`, until && `UNTIL=${until.replace(/-/g, '')}`].filter(Boolean).join(';')
+
+export function parseRepeat(rule: string | null | undefined) {
+  if (!rule) return null
+  const until = rule.match(/UNTIL=(\d{4})(\d{2})(\d{2})/)
+  return { freq: rule.match(/FREQ=(\w+)/)?.[1] ?? '', days: rule.match(/BYDAY=([\w,]+)/)?.[1].split(',') ?? [], day: rule.match(/BYMONTHDAY=(\d+)/)?.[1], until: until ? until.slice(1).join('-') : null }
+}
+
+/** "Every day", "Weekdays", "Every Mon, Wed until 1 Mar 2027". */
+export function describeRepeat(rule: string | null | undefined) {
+  const parts = parseRepeat(rule)
+  if (!parts) return null
+  const what = parts.freq === 'DAILY' ? 'Every day'
+    : parts.freq === 'MONTHLY' ? `Monthly${parts.day ? ` on day ${parts.day}` : ''}`
+    : parts.freq === 'YEARLY' ? 'Every year'
+    : parts.days.join() === WEEKDAYS.join() ? 'Weekdays'
+    : `Every ${parts.days.map(name => new Date(2024, 0, WEEKDAY_NAMES.indexOf(name) + 1).toLocaleDateString(undefined, { weekday: 'short' })).join(', ')}`
+  return parts.until ? `${what} until ${new Date(`${parts.until}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : what
 }
 
 /** "Due in 01:58", "Due now", "Overdue by 3 min". */

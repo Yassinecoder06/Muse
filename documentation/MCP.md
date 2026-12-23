@@ -176,7 +176,7 @@ In your `settings.json`:
 
 ## Reminders on your phone
 
-MCP servers cannot push notifications through the ChatGPT or Claude apps, so reminders ring in **Muse for Android**. Install it from **Settings → General → Phone notifications**, then say "meeting tomorrow at 8, remind me an hour before". `create_calendar_event`, `update_calendar_event`, `create_task` and `update_task` accept `remind_minutes_before` or `remind_at`, and `ring` to ring the phone until dismissed ("set an alarm"). Times are read in the timezone under **Settings → Connected apps**, which Muse fills in the first time you open the web app.
+MCP servers cannot push notifications through the ChatGPT or Claude apps, so reminders ring in **Muse for Android**. Install it from **Settings → General → Phone notifications**, then say "meeting tomorrow at 8, remind me an hour before". `create_calendar_event`, `update_calendar_event`, `create_task` and `update_task` accept `remind_minutes_before` or `remind_at`, and `ring` to ring the phone until dismissed ("set an alarm"). `repeat` makes them come back ("every weekday at 7"). Times are read in the timezone under **Settings → Connected apps**, which Muse fills in the first time you open the web app.
 
 ---
 

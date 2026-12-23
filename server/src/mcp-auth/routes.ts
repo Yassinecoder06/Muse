@@ -618,7 +618,8 @@ mcpApiRouter.get('/events', async (req, res) => {
   }
   // A failed poll must never become an unhandled rejection (that would crash the server).
   const safeSend = () => send().catch(() => {})
-  await safeSend()
+  // Before the first wait: a page closed during it would leave the timer running forever.
   const timer = setInterval(() => void safeSend(), 15000)
-  req.on('close', () => clearInterval(timer))
+  res.on('close', () => clearInterval(timer))
+  await safeSend()
 })

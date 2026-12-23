@@ -13,16 +13,13 @@ RUN npm config set fetch-retries 5 && \
 COPY client client
 
 ARG VITE_API_URL=/api
-ARG VITE_SUPABASE_URL=http://localhost:8080
-ARG VITE_SUPABASE_ANON_KEY
-ENV VITE_API_URL=$VITE_API_URL \
-    VITE_SUPABASE_URL=$VITE_SUPABASE_URL \
-    VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY
+ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build -w client
 
 FROM nginx:1.27-alpine
 
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY docker/nginx/public.conf /etc/nginx/conf.d/public.conf
+COPY docker/nginx/internal.conf /etc/nginx/conf.d/internal.conf
 EXPOSE 8081
 COPY --from=client-build /app/client/dist /usr/share/nginx/html

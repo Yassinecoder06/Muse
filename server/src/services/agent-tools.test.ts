@@ -99,12 +99,12 @@ test('calculator tool evaluates expressions, percentages, powers and functions',
 
 test('execute_code tool runs safely in isolated sandbox with helpers and security', async () => {
   // Basic math and return
-  const r1 = executeInSandbox('return 40 + 2;')
+  const r1 = await executeInSandbox('return 40 + 2;')
   assert.equal(r1.success, true)
   assert.equal(r1.result, 42)
 
   // Multi-line loop algorithm (sum 1 to 10)
-  const r2 = executeInSandbox(`
+  const r2 = await executeInSandbox(`
     let total = 0;
     for (let i = 1; i <= 10; i++) total += i;
     return total;
@@ -113,7 +113,7 @@ test('execute_code tool runs safely in isolated sandbox with helpers and securit
   assert.equal(r2.result, 55)
 
   // Statistical & array helper functions
-  const r3 = executeInSandbox(`
+  const r3 = await executeInSandbox(`
     const numbers = [10, 20, 30, 40];
     return {
       sum: sum(numbers),
@@ -135,7 +135,7 @@ test('execute_code tool runs safely in isolated sandbox with helpers and securit
   })
 
   // Console.log capturing
-  const r4 = executeInSandbox(`
+  const r4 = await executeInSandbox(`
     console.log('computed step 1');
     console.warn('warning notice');
     return true;
@@ -144,14 +144,24 @@ test('execute_code tool runs safely in isolated sandbox with helpers and securit
   assert.ok(r4.logs.includes('computed step 1'))
   assert.ok(r4.logs.some(l => l.includes('[warn] warning notice')))
 
-  // Security guard prevents forbidden access
-  const bad1 = executeInSandbox('return process.env;')
-  assert.equal(bad1.success, false)
-  assert.ok(bad1.error?.includes('Security violation'))
+  // Ways out of the sandbox that used to work, or are well known
+  for (const escape of [
+    'return process.env',
+    'return require("fs").readdirSync("/")',
+    'return sum["const"+"ructor"]("return pro"+"cess")().env',
+    'return this.constructor.constructor("return process")().env',
+    'return console.log.constructor("return process")().env',
+    'return globalThis.constructor.constructor("return process")().env',
+    'try { null.x } catch (e) { return e.constructor.constructor("return process")().env }'
+  ]) assert.equal((await executeInSandbox(escape)).success, false, escape)
 
-  const bad2 = executeInSandbox('const fs = require("fs");')
-  assert.equal(bad2.success, false)
-  assert.ok(bad2.error?.includes('Security violation'))
+  // It cannot hang the server or fill its memory
+  const stuck = await Promise.all([
+    executeInSandbox('while (true) {}', 300),
+    executeInSandbox('const spin = () => Promise.resolve().then(spin); spin(); return 1', 300),
+    executeInSandbox('const all = []; while (true) all.push(new Array(1e6).fill(1))', 1500)
+  ])
+  assert.deepEqual([stuck[0].success, stuck[2].success], [false, false])
 
   // Tool execution via executeAgentTool
   const toolExec = await executeAgentTool('test-user', 'execute_code', {

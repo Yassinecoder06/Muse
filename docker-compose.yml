@@ -54,8 +54,6 @@ services:
       dockerfile: docker/nginx/Dockerfile
       args:
         VITE_API_URL: /api
-        VITE_SUPABASE_URL: ${PUBLIC_URL:-http://localhost:8080}
-        VITE_SUPABASE_ANON_KEY: ${ANON_KEY}
     restart: unless-stopped
     depends_on:
       auth: { condition: service_started }
@@ -81,7 +79,7 @@ services:
       NODE_ENV: production
       PORT: 3002
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
-      SUPABASE_URL: http://nginx:80
+      SUPABASE_URL: http://nginx:8000 # the inner gateway, not reachable from outside
       QDRANT_URL: http://qdrant:6333
       OLLAMA_EMBEDDING_BASE_URL: ${OLLAMA_EMBEDDING_BASE_URL_DOCKER:-http://host.docker.internal:11434}
       HOST_GATEWAY: host.docker.internal
@@ -111,7 +109,7 @@ services:
       GOTRUE_URI_ALLOW_LIST: ${PUBLIC_URL:-http://localhost:8080},http://localhost:5174
       GOTRUE_JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-32-character-minimum-secret}
       GOTRUE_JWT_EXP: 3600
-      GOTRUE_DISABLE_SIGNUP: "${DISABLE_SIGNUP:-false}"
+      GOTRUE_DISABLE_SIGNUP: "${DISABLE_SIGNUP:-true}"
       GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
       # Provider-neutral SMTP delivers Auth emails (signup, recovery, and
       # account-change confirmation/notifications). Configure these in .env.
@@ -145,7 +143,7 @@ services:
       PGRST_DB_ANON_ROLE: anon
       PGRST_JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-32-character-minimum-secret}
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.19.0
     restart: unless-stopped
     ports: ["127.0.0.1:6333:6333", "127.0.0.1:6334:6334"]
     volumes: ["qdrant-data:/qdrant/storage"]

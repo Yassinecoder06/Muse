@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlarmClock, Check, X } from 'lucide-react'
 import { api } from '../services/api'
 import { robotAudio } from '../services/robot-audio.service'
-import { alarmsFrom, countdownLabel, type Alarm } from '../services/reminders'
+import { alarmsFrom, countdownLabel, snoozePatch, type Alarm } from '../services/reminders'
 import { BipFigure } from './RobotCompanion/BipFigure'
 
 const FIRED_KEY = 'muse-fired-reminders'
@@ -112,7 +112,7 @@ export function BipAlarmCenter() {
 
   async function complete(task: Alarm) {
     dismiss(task.id)
-    await api.updateTask(task.id, { completed: true }).catch(() => {})
+    await api.updateTask(task.id, { completed: true, ...(task.day ? { done_for: task.day } : {}) }).catch(() => {})
     void queryClient.invalidateQueries({ queryKey: ['all-tasks'] })
     robotAudio.play('success')
   }
@@ -120,7 +120,7 @@ export function BipAlarmCenter() {
   async function snooze(task: Alarm, minutes: number) {
     dismiss(task.id)
     // Stored on the server, so the phone sees the new time too.
-    const patch = { reminder_at: new Date(Date.now() + minutes * 60_000).toISOString() }
+    const patch = snoozePatch(task, new Date(Date.now() + minutes * 60_000))
     await (task.kind === 'task' ? api.updateTask(task.id, patch) : api.updateEvent(task.id, patch)).catch(() => {})
     void queryClient.invalidateQueries({ queryKey: [task.kind === 'task' ? 'all-tasks' : 'alarm-events'] })
   }

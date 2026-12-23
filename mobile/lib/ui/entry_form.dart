@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../data/models.dart';
+import '../data/repeat.dart';
 import '../data/store.dart';
 import 'entry_tile.dart';
 import 'theme.dart';
@@ -16,8 +18,11 @@ class EntryForm extends StatefulWidget {
 }
 
 class _EntryFormState extends State<EntryForm> {
-  late final _title = TextEditingController(text: widget.entry?.title), _place = TextEditingController(text: widget.entry?.location);
-  DateTime? _day;
+  /// Of something that repeats, the one time that was opened.
+  late final Entry? _entry = widget.entry == null || widget.entry!.day != null ? widget.entry : widget.entry!.current(DateTime.now()) ?? widget.entry;
+  late final _title = TextEditingController(text: _entry?.title), _place = TextEditingController(text: _entry?.location);
+  DateTime? _day, _picked; // the day chosen; _day is the first one the repeat falls on
+  Repeat? _repeat;
   TimeOfDay? _time, _end;
   bool _allDay = false, _ring = false, _saving = false;
   int? _minutes;
@@ -33,7 +38,7 @@ class _EntryFormState extends State<EntryForm> {
   @override
   void initState() {
     super.initState();
-    final e = widget.entry, now = DateTime.now();
+    final e = _entry, now = DateTime.now();
     if (e != null) {
       final when = e.when;
       _day = when == null ? null : dayOf(when);
@@ -44,6 +49,7 @@ class _EntryFormState extends State<EntryForm> {
       _minutes = e.minutesBefore;
       _ring = e.ring;
       _exact = e.minutesBefore == null && e.reminderAt != null;
+      _repeat = e.series?.repeat;
     } else {
       final next = now.add(const Duration(hours: 1));
       _day = widget.day ?? (_isEvent && next.day != now.day ? dayOf(next) : dayOf(now));
@@ -58,6 +64,7 @@ class _EntryFormState extends State<EntryForm> {
         _ring = true;
       }
     }
+    _picked = _day;
   }
 
   @override
@@ -88,7 +95,10 @@ class _EntryFormState extends State<EntryForm> {
         _span = _daysApart(_day!, dayOf(end));
       }
       _time = t;
-      if (_isAlarm && _day == dayOf(DateTime.now())) _day = _nextDayFor(t);
+      if (_isAlarm && _day == dayOf(DateTime.now())) {
+        _picked = _nextDayFor(t);
+        _day = _repeat?.next(_picked!) ?? _picked;
+      }
       _exact = false;
       _minutes ??= _isAlarm ? 0 : null;
       _error = null;
@@ -109,8 +119,38 @@ class _EntryFormState extends State<EntryForm> {
     if (d != null) _setDay(d);
   }
 
+  void _setRepeat(Repeat? r) => setState(() {
+        _error = null;
+        if (r == null) return _repeat = null;
+        _picked ??= dayOf(DateTime.now());
+        _repeat = r.anchor(_picked!);
+        _day = _repeat!.next(_picked!) ?? _picked;
+        if (!_exact) return;
+        // An exact time cannot repeat, so it becomes "this long before".
+        final base = Entry.reminderFor(_at(_time), untimedTask: !_isEvent && _time == null, minutes: 0)!;
+        _minutes = base.difference(_entry!.reminderAt!).inMinutes.clamp(0, 43200);
+        _exact = false;
+      });
+
+  Future<void> _pickRepeat() async {
+    final from = _picked ?? dayOf(DateTime.now());
+    final options = [(null, 'Never'), (const Repeat('DAILY'), 'Every day'), (Repeat.weekdays, 'Weekdays'), (Repeat('WEEKLY', days: [from.weekday]), 'Every week on…'), (Repeat('MONTHLY', day: from.day), 'Every month on day ${from.day}'), (Repeat('YEARLY', day: from.day, month: from.month), 'Every year on ${DateFormat('d MMM').format(from)}')];
+    final choice = await showDialog<int>(context: context, builder: (context) => SimpleDialog(title: const Text('Repeat'), children: [
+      for (final (i, (_, label)) in options.indexed) SimpleDialogOption(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14), onPressed: () => Navigator.pop(context, i), child: Text(label, style: const TextStyle(fontSize: 16))),
+    ]));
+    if (choice != null) _setRepeat(options[choice].$1?.ending(_repeat?.until));
+  }
+
+  Future<void> _pickUntil() async {
+    final d = await showDatePicker(context: context, initialDate: _repeat!.until ?? DateTime(_day!.year, _day!.month + 1, _day!.day), firstDate: DateTime(2000), lastDate: DateTime(2100));
+    if (d != null) setState(() { _repeat = _repeat!.ending(d); _error = null; });
+  }
+
   void _setDay(DateTime? d) => setState(() {
-        _day = d;
+        _picked = d;
+        if (d == null) _repeat = null;
+        if (_repeat case final r?) _repeat = r.anchor(d!, moved: !r.fallsOn(d));
+        _day = d == null ? null : _repeat?.next(d) ?? d;
         _exact = false;
         if (d == null) _minutes = null;
         if (_isAlarm) _minutes ??= 0;
@@ -121,18 +161,23 @@ class _EntryFormState extends State<EntryForm> {
     final title = _title.text.trim();
     if (title.isEmpty && !_isAlarm) return setState(() => _error = 'Give it a name first.');
     final reminder = Entry.reminderFor(_at(_time), untimedTask: !_isEvent && _time == null, minutes: _minutes);
-    final changed = widget.entry == null || reminder != widget.entry!.reminderAt;
-    if (!_exact && changed && reminder != null && !reminder.isAfter(DateTime.now()) && widget.entry?.done != true) {
+    final changed = _entry == null || reminder != _entry.reminderAt, passed = reminder != null && !reminder.isAfter(DateTime.now());
+    if (_repeat != null && _repeat!.next(_day!) == null) return setState(() => _error = 'It ends before the first time. Pick a later end.');
+    if (_repeat != null && _isAlarm && changed && passed) _day = _repeat!.next(DateTime(_day!.year, _day!.month, _day!.day + 1)) ?? _day;
+    if (_repeat == null && !_exact && changed && passed && _entry?.done != true) {
       return setState(() => _error = _isAlarm ? 'That time has already passed. Pick a later one.' : 'The reminder would be in the past. Pick a later time or another reminder.');
     }
     setState(() => _saving = true);
-    final remind = {if (!_exact) 'reminder_minutes_before': _minutes, 'reminder_ring': _ring && (_exact || _minutes != null)};
+    // The same day and rule: only the rest changes, for every time and from the first one.
+    final series = _entry?.series, rule = _repeat?.toString(), sameRule = rule == series?.repeat?.toString();
+    if (series != null && sameRule && _day == _entry!.day) _day = dayOf(series.when!);
+    final remind = {if (!sameRule) 'repeat': rule, if (!_exact) 'reminder_minutes_before': _minutes, 'reminder_ring': _ring && (_exact || _minutes != null)};
     if (_isEvent) {
       final end = _allDay ? (_span > 0 ? _at(null, _span) : null) : (_end == null ? null : _at(_end, _span));
       await widget.store.saveEntry('event', {'title': title, 'start_time': isoUtc(_at(_allDay ? null : _time)!), 'end_time': end == null ? null : isoUtc(end), 'all_day': _allDay, 'location': _place.text.trim(), ...remind}, id: widget.entry?.id);
     } else {
       // An exact reminder with no due date must not gain one by being opened.
-      final loose = _exact && widget.entry!.json['due_date'] == null;
+      final loose = _exact && _entry!.json['due_date'] == null;
       await widget.store.saveEntry('task', {
         'text': title.isEmpty ? 'Alarm' : title,
         if (!loose) 'due_date': _day == null ? null : dateKey(_day!),
@@ -147,7 +192,7 @@ class _EntryFormState extends State<EntryForm> {
     final word = widget.type.word.toLowerCase();
     final sure = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(title: Text('Delete this $word?'), content: Text('“${widget.entry!.title}” will be deleted from Muse everywhere.'), actions: [
+        builder: (context) => AlertDialog(title: Text('Delete this $word?'), content: Text('“${_entry!.title}” will be deleted from Muse everywhere${_entry.series == null ? '' : ', with every time it repeats'}.'), actions: [
               TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
               FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
             ]));
@@ -204,8 +249,24 @@ class _EntryFormState extends State<EntryForm> {
               _row(Icons.schedule, _isEvent ? 'Starts' : 'Time', _time == null ? 'None' : clockKey(DateTime(0, 1, 1, _time!.hour, _time!.minute)), _day == null ? null : _pickTime, clear: _isEvent || _time == null ? null : () => setState(() { _time = null; _exact = false; })),
             if (_isEvent && !_allDay)
               _row(Icons.flag_outlined, 'Ends', _end == null ? 'Not set' : '${clockKey(DateTime(0, 1, 1, _end!.hour, _end!.minute))}${_span > 0 ? ' (+$_span d)' : ''}', _pickEnd, clear: _end == null ? null : () => setState(() { _end = null; _span = 0; })),
+            _row(Icons.repeat, 'Repeat', _repeat?.ending(null).label ?? 'Never', _pickRepeat),
+            if (_repeat != null) _row(Icons.event_busy_outlined, 'Ends', _repeat!.until == null ? 'Never' : dayName(_repeat!.until!), _pickUntil, clear: _repeat!.until == null ? null : () => setState(() => _repeat = _repeat!.ending(null))),
           ]),
         ),
+        if (_repeat?.freq == 'WEEKLY') ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 6, children: [
+            for (var d = 1; d <= 7; d++)
+              FilterChip(
+                label: Text(DateFormat.E().format(DateTime(2024, 1, d))), // 1 January 2024 was a Monday
+                showCheckmark: false, selected: _repeat!.days.contains(d),
+                onSelected: (on) {
+                  final days = on ? ([..._repeat!.days, d]..sort()) : [for (final x in _repeat!.days) if (x != d) x];
+                  if (days.isNotEmpty) _setRepeat(Repeat('WEEKLY', days: days, until: _repeat!.until));
+                },
+              ),
+          ]),
+        ],
         if (_isEvent) ...[
           const SizedBox(height: 14),
           TextField(controller: _place, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Where? (optional)', prefixIcon: Icon(Icons.place_outlined))),
@@ -213,7 +274,7 @@ class _EntryFormState extends State<EntryForm> {
         if (!_isAlarm && _day != null) ...[
           const SectionTitle('Remind me'),
           Wrap(spacing: 8, children: [
-            if (_exact) ChoiceChip(label: Text('${dayName(widget.entry!.reminderAt!)} ${clock.format(widget.entry!.reminderAt!)}'), selected: true, onSelected: (_) {}),
+            if (_exact) ChoiceChip(label: Text('${dayName(_entry!.reminderAt!)} ${clock.format(_entry.reminderAt!)}'), selected: true, onSelected: (_) {}),
             ChoiceChip(label: const Text('No reminder'), selected: !_exact && _minutes == null, onSelected: (_) => setState(() { _minutes = null; _exact = false; _error = null; })),
             for (final m in choices)
               ChoiceChip(label: Text(!_isEvent && _time == null && m == 0 ? 'At 9:00 that day' : minutesLabel(m)), selected: !_exact && _minutes == m, onSelected: (_) => setState(() { _minutes = m; _exact = false; _error = null; })),

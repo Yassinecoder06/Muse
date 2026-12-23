@@ -263,8 +263,7 @@ docker compose up -d --build nginx
 docker compose up -d --force-recreate auth
 ```
 
-The gateway proxies `/auth/v1`, `/rest/v1`, `/storage/v1`, and `/realtime/v1`
-to Kong; do not build a production bundle with `localhost` URLs.
+The browser talks only to `/api`; `/auth/v1` and `/rest/v1` are for the server, on Nginx's inner port 8000.
 
 ## Confirmation or account-security emails do not arrive
 
@@ -282,7 +281,7 @@ or the recipient's mailbox filters the message.
 Check the root `.env`:
 
 ```dotenv
-DISABLE_SIGNUP=false
+DISABLE_SIGNUP=true
 ENABLE_EMAIL_AUTOCONFIRM=false
 SMTP_ADMIN_EMAIL=notifications@your-verified-domain.example
 SMTP_HOST=smtp.example.com

@@ -1,4 +1,3 @@
-import { supabase } from './supabase'
 import { chatModel } from './settings'
 import type { AiJob, GraphData, Note, NoteInput, Task, CalendarEvent, DetectionResult, ChatSession, ChatMessage, UserMemory } from '../types'
 import type { SpecializedCategory } from '../types'
@@ -30,7 +29,6 @@ async function failure(response: Response, fallback: string): Promise<never> {
 
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const userName = localStorage.getItem('muse-user-name') || 'Local User'
-  const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }))
   const response = await fetch(`${root}${path}`, {
     ...options,
     credentials: 'include',
@@ -39,7 +37,6 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
       'X-Muse-User-Name': encodeURIComponent(userName),
       // Natural-language dates ("tomorrow at 8pm") resolve in this zone.
       'X-Muse-Timezone': Intl.DateTimeFormat().resolvedOptions().timeZone,
-      ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
       ...(options?.headers || {})
     }
   })
@@ -187,10 +184,9 @@ async function secureUploadImage(file: File, noteId?: string) {
 
 export type SecureAiPatch = Partial<Pick<Note, 'title' | 'content' | 'summary' | 'tags'>> & { tasks?: string[] }
 async function runSecureAi(input: { action: 'summary' | 'tasks' | 'title' | 'tags' | 'rewrite' | 'organize'; mode?: string; note: Pick<Note, 'title' | 'content' | 'specialized'> }, onProgress?: (message: string) => void): Promise<SecureAiPatch> {
-  const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }))
   const response = await fetch(`${root}/ai/stream`, {
     method: 'POST', credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...input, ...(chatModel() ? { model: chatModel() } : {}) })
   })
   if (!response.ok || !response.body) await failure(response, 'Muse AI is unavailable right now.')
@@ -436,8 +432,9 @@ export const api = {
   // Tasks
   analyticsActivity: (days: number) => request<Activity>(`/analytics/activity?days=${days}`),
   listTasks: (dueDate?: string) => request<Task[]>(`/tasks${dueDate ? `?due_date=${dueDate}` : ''}`),
-  createTask: (data: { text: string; due_date?: string | null; due_time?: string | null; priority?: string; note_id?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null; reminder_ring?: boolean }) => request<Task>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
-  updateTask: (id: string, data: Partial<Task>) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  createTask: (data: { text: string; due_date?: string | null; due_time?: string | null; priority?: string; note_id?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null; reminder_ring?: boolean; repeat?: string | null }) => request<Task>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
+  /** `done_for`: which day of a repeating task was finished. */
+  updateTask: (id: string, data: Partial<Task> & { done_for?: string }) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteTask: (id: string) => request<void>(`/tasks/${id}`, { method: 'DELETE' }),
 
   // Muse for Android
@@ -497,14 +494,12 @@ export const api = {
   // Voice Transcribe Fallback
   transcribeAudio: async (audioBlob: Blob): Promise<{ text: string }> => {
     const userName = localStorage.getItem('muse-user-name') || 'Local User'
-    const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }))
     const response = await fetch(`${root}/voice/transcribe`, {
       method: 'POST',
       credentials: 'include',
       headers: {
         'Content-Type': audioBlob.type || 'audio/webm',
-        'X-Muse-User-Name': encodeURIComponent(userName),
-        ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {})
+        'X-Muse-User-Name': encodeURIComponent(userName)
       },
       body: audioBlob
     })
@@ -520,14 +515,12 @@ export const api = {
   // Neural Speech Synthesis
   synthesizeSpeech: async (text: string, voice = 'en-US-JennyNeural'): Promise<Blob> => {
     const userName = localStorage.getItem('muse-user-name') || 'Local User'
-    const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }))
     const response = await fetch(`${root}/voice/speak`, {
       method: 'POST',
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        'X-Muse-User-Name': encodeURIComponent(userName),
-        ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {})
+        'X-Muse-User-Name': encodeURIComponent(userName)
       },
       body: JSON.stringify({ text, voice })
     })

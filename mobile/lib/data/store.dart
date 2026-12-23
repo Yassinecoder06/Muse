@@ -5,7 +5,7 @@ import 'db.dart';
 import 'models.dart';
 
 /// Sets the phone's alarms for these entries; returns the ones that will ring.
-typedef Scheduler = Future<List<Entry>> Function(List<Entry> entries);
+typedef Scheduler = Future<List<Entry>> Function(List<Entry> entries, DateTime? lastSync);
 
 enum SyncState { idle, syncing, offline, signedOut }
 
@@ -46,7 +46,13 @@ class Store extends ChangeNotifier {
     ];
     notes = [for (final json in await db.items('note')) Note(json)]..sort((a, b) => b.updated.compareTo(a.updated));
     waiting = (await db.outbox()).length;
-    if (schedule != null) onPhone = {for (final e in await schedule!(entries)) e.id};
+    // The background may have reached Muse since this screen could not.
+    final synced = DateTime.tryParse(await db.get('last_sync') ?? '');
+    if (synced != null && (lastSync == null || synced.isAfter(lastSync!))) {
+      lastSync = synced;
+      if (state == SyncState.offline) state = SyncState.idle;
+    }
+    if (schedule != null) onPhone = {for (final e in await schedule!(entries, lastSync)) e.key};
     notifyListeners();
   }
 
@@ -91,7 +97,7 @@ class Store extends ChangeNotifier {
   Future<String> saveEntry(String kind, Map<String, dynamic> fields, {String? id}) async {
     final before = id == null ? null : await db.item(kind, id);
     final json = {...?before, ...fields, 'id': id ?? newId()};
-    if (fields.containsKey('reminder_minutes_before')) {
+    if (fields.containsKey('reminder_minutes_before') || (json['repeat'] != null && json['reminder_minutes_before'] != null)) {
       final entry = Entry(kind, json..remove('reminder_at'));
       final at = Entry.reminderFor(entry.when, untimedTask: entry.isTask && entry.allDay, minutes: entry.minutesBefore);
       json['reminder_at'] = at == null ? null : isoUtc(at);
@@ -106,10 +112,22 @@ class Store extends ChangeNotifier {
     return key;
   }
 
-  Future<void> setDone(Entry entry, bool done) => saveEntry('task', {'completed': done}, id: entry.id);
+  /// For something that repeats this is about one day: finishing it moves to the next.
+  Future<void> setDone(Entry entry, bool done) async {
+    final json = await db.item('task', entry.id);
+    if (json == null) return; // deleted elsewhere
+    final all = Entry('task', json), day = entry.day;
+    if (day == null || all.repeat == null) return saveEntry('task', {'completed': done}, id: entry.id).then((_) {});
+    final change = done ? all.finish(day) : json['last_done'] == dateKey(day) ? {'completed': false, 'due_date': dateKey(day), 'last_done': null} : const <String, dynamic>{};
+    if (change.isEmpty) return; // already behind
+    await _change('task', entry.id, {...json, ...change}, 'PATCH', '/tasks/${entry.id}', {'completed': done, 'done_for': dateKey(day)});
+  }
 
   /// Rings again at [at], from the alarm's Snooze button.
-  Future<void> snooze(String kind, String id, DateTime at) => saveEntry(kind, {'reminder_at': isoUtc(at)}, id: id);
+  Future<void> snooze(String kind, String id, DateTime at) async {
+    final json = await db.item(kind, id);
+    if (json != null) await saveEntry(kind, {json['repeat'] == null ? 'reminder_at' : 'snoozed_until': isoUtc(at)}, id: id);
+  }
 
   Future<void> delete(Entry entry) => _change(entry.kind, entry.id, null, 'DELETE', '${_path(entry.kind)}/${entry.id}');
 
@@ -174,10 +192,10 @@ class Store extends ChangeNotifier {
       final results = await Future.wait([api.list('/tasks'), api.list('/calendar/events'), api.list('/notes')]);
       if (this.api != api) return; // signed out meanwhile
       await db.replaceAll({'task': results[0], 'event': results[1], 'note': results[2]});
-      await refresh();
-      if (schedule != null) await api.send('POST', '/phone/sync', {'name': await db.get('name') ?? 'Android phone'});
       lastSync = DateTime.now();
       await db.set('last_sync', lastSync!.toIso8601String());
+      await refresh();
+      if (schedule != null) await api.send('POST', '/phone/sync', {'name': await db.get('name') ?? 'Android phone'});
       // Sessions last 30 days; renewing daily keeps the phone signed in.
       final renewed = DateTime.tryParse(await db.get('renewed') ?? '');
       if (renewed == null || DateTime.now().difference(renewed).inHours >= 24) {

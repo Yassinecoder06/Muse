@@ -128,7 +128,6 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
       const reader = new FileReader()
       reader.onload = () => {
         const dataUrl = reader.result as string
-        const previewUrl = URL.createObjectURL(file)
         const [mimePart, dataPart] = dataUrl.split(',')
         const mimeType = mimePart.match(/:(.*?);/)?.[1] || file.type || 'image/png'
         setAttachedImages(prev => {
@@ -139,7 +138,7 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
               id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
               mimeType,
               data: dataPart,
-              previewUrl,
+              previewUrl: dataUrl,
               name: file.name
             }
           ]
