@@ -9,7 +9,7 @@ import { createConfirmationToken } from './agent-confirmation.service.js'
 import { chronoReference, localDateString, normalizeClock, offsetMinutes } from '../utils/timezone.js'
 import { resolveReminder } from '../controllers/tasks.controller.js'
 import { resolveEventReminder } from '../controllers/calendar.controller.js'
-import { getNotificationSettings, phoneConnected, pingPhones } from './notification.service.js'
+import { phoneConnected, pingPhones } from './phone.service.js'
 import { searchWeb } from './web-search.service.js'
 import { evaluateMath } from './calculator.service.js'
 import { executeInSandbox } from './sandbox.service.js'
@@ -556,9 +556,9 @@ async function reminderDelivery(userId: string, row: { reminder_at: string | nul
   if (phone && (phoneConnected(userId) || new Date(row.reminder_at).getTime() > Date.now() + 16 * 60_000)) {
     return { reminder_delivery: row.reminder_ring ? 'The Muse app will ring the user\'s phone until they stop it.' : 'The Muse app will notify the user\'s phone.' }
   }
-  const late = phone ? 'The Muse app is not connected right now and may only see this in 15 minutes, which is too late. Suggest opening the Muse app on the phone. ' : ''
-  const on = (await getNotificationSettings(userId).catch(() => null))?.enabled
-  return { reminder_delivery: late + (on ? (row.reminder_ring ? 'Muse will ring the user\'s phone through the ntfy app. It keeps ringing until dismissed only on Android with "Keep alerting" on in ntfy; an iPhone gets a normal notification.' : 'Muse will notify the user\'s phone through the ntfy app.') : 'Phone notifications are off, so this only rings while Muse is open. The user can install Muse for Android from Muse → Settings → General.') }
+  return { reminder_delivery: phone
+    ? 'The Muse app is not connected right now and may only see this in 15 minutes, which is too late. Suggest opening the Muse app on the phone.'
+    : 'No phone is connected, so this only rings while Muse is open in a browser. The user can install Muse for Android from Muse → Settings → General.' }
 }
 
 function confirmationRequest(

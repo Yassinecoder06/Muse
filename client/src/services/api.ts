@@ -440,11 +440,7 @@ export const api = {
   updateTask: (id: string, data: Partial<Task>) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteTask: (id: string) => request<void>(`/tasks/${id}`, { method: 'DELETE' }),
 
-  // Reminders on the phone (ntfy)
-  phoneNotifications: () => request<PhoneNotificationSettings>('/notifications'),
-  savePhoneNotifications: (data: Omit<PhoneNotificationSettings, 'topic'>) => request<PhoneNotificationSettings>('/notifications', { method: 'PUT', body: JSON.stringify(data) }),
-  testPhoneNotification: (ring = false) => request<{ ok: boolean }>('/notifications/test', { method: 'POST', body: JSON.stringify({ ring }) }),
-
+  // Muse for Android
   phone: () => request<{ name: string; seenAt: string; instant: boolean } | null>('/phone'),
 
   // Schedule & Task Detection
@@ -551,7 +547,6 @@ export const api = {
   deleteTemplate: (id: string) => request<void>(`/templates/${id}`, { method: 'DELETE' }),
 }
 
-export type PhoneNotificationSettings = { enabled: boolean; server: string; topic: string | null; hideText: boolean }
 export type AiCapability = 'chat' | 'embedding' | 'tts' | 'stt'
 export type AiCatalogModel = { ref: string; providerId: string; providerName: string; kind: string; model: string; label: string; capabilities: AiCapability[]; description?: string }
 export type AiProvider = {

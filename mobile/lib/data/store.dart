@@ -67,7 +67,7 @@ class Store extends ChangeNotifier {
   Future<void> signOut() async {
     await db.lock(); // a background sync must not put anything back
     try {
-      await api?.send('DELETE', '/phone'); // ntfy takes the reminders back at once
+      await api?.send('DELETE', '/phone'); // Muse stops counting on this phone at once
     } catch (_) {/* offline: Muse stops counting on this phone after a day */}
     api = null;
     await db.clear();
@@ -175,12 +175,7 @@ class Store extends ChangeNotifier {
       if (this.api != api) return; // signed out meanwhile
       await db.replaceAll({'task': results[0], 'event': results[1], 'note': results[2]});
       await refresh();
-      if (schedule != null) {
-        await api.send('POST', '/phone/sync', {
-          'name': await db.get('name') ?? 'Android phone',
-          'alarms': [for (final e in entries) if (onPhone.contains(e.id)) {'id': e.id, 'at': isoUtc(e.reminderAt!)}],
-        });
-      }
+      if (schedule != null) await api.send('POST', '/phone/sync', {'name': await db.get('name') ?? 'Android phone'});
       lastSync = DateTime.now();
       await db.set('last_sync', lastSync!.toIso8601String());
       // Sessions last 30 days; renewing daily keeps the phone signed in.
