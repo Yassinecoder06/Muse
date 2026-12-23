@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/alarms.dart';
 import '../data/api.dart';
-import '../data/background.dart';
 import '../data/store.dart';
 import 'theme.dart';
 
@@ -84,14 +83,14 @@ class PhoneChecks extends StatefulWidget {
 }
 
 class _PhoneChecksState extends State<PhoneChecks> with WidgetsBindingObserver {
-  bool? _notify, _exact, _full, _battery, _instant, _ntfy;
+  bool? _notify, _exact, _full, _battery, _instant;
   bool _xiaomi = false, _autostart = false, _lock = false, _testing = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.store.addListener(_read); // instant updates turn on by themselves, a little later
+    widget.store.addListener(_read); // the connection opens a little later, and then syncs
     _read();
   }
 
@@ -110,10 +109,10 @@ class _PhoneChecksState extends State<PhoneChecks> with WidgetsBindingObserver {
   Future<void> _read() async {
     final notify = await Alarms.notificationsOn(), exact = await Alarms.exactOn(), full = await Phone.call<bool>('fullScreenOn'), battery = await Phone.call<bool>('batteryOn'), xiaomi = await Phone.call<bool>('xiaomi') ?? false;
     final autostart = await widget.store.db.get('autostart') != null, lock = await widget.store.db.get('lockscreen') != null;
-    final instant = await widget.store.db.get('push') != null, ntfy = await hasNtfy();
+    final instant = await Phone.call<bool>('connected');
     if (!mounted) return;
     final gained = _notify == false && notify;
-    setState(() { _notify = notify; _exact = exact; _full = full; _battery = battery; _xiaomi = xiaomi; _autostart = autostart; _lock = lock; _instant = instant; _ntfy = ntfy; });
+    setState(() { _notify = notify; _exact = exact; _full = full; _battery = battery; _xiaomi = xiaomi; _autostart = autostart; _lock = lock; _instant = instant; });
     if (gained) widget.store.sync();
   }
 
@@ -124,12 +123,9 @@ class _PhoneChecksState extends State<PhoneChecks> with WidgetsBindingObserver {
   }
 
   Future<void> _connect() async {
-    if (_ntfy != true) {
-      await Phone.call<bool>('openUrl', 'https://play.google.com/store/apps/details?id=io.heckel.ntfy');
-    } else {
-      if (_xiaomi) await Phone.call<bool>('openAutostart');
-      await listenForPings(widget.store, background: false);
-    }
+    await Phone.call<void>('listen');
+    await Future<void>.delayed(const Duration(seconds: 3));
+    await _read();
   }
 
   Future<void> _opened(String key, String method) async {
@@ -138,13 +134,13 @@ class _PhoneChecksState extends State<PhoneChecks> with WidgetsBindingObserver {
     await _read();
   }
 
-  Widget _check(String title, String why, bool? ok, VoidCallback fix, {bool unsure = false}) {
+  Widget _check(String title, String why, bool? ok, VoidCallback fix, {bool unsure = false, String action = 'Allow'}) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
       leading: Icon(ok == true ? (unsure ? Icons.check_circle_outline : Icons.check_circle) : Icons.error_outline, color: ok == true ? const Color(0xFF2E9E6B) : scheme.error, semanticLabel: ok == true ? 'Allowed' : 'Needs you'),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(why, style: TextStyle(color: scheme.onSurfaceVariant)),
-      trailing: ok == true && !unsure ? null : ok == true ? TextButton(onPressed: fix, child: const Text('Open')) : FilledButton.tonal(onPressed: fix, child: const Text('Allow')),
+      trailing: ok == true && !unsure ? null : ok == true ? TextButton(onPressed: fix, child: const Text('Open')) : FilledButton.tonal(onPressed: fix, child: Text(action)),
     );
   }
 
@@ -157,11 +153,7 @@ class _PhoneChecksState extends State<PhoneChecks> with WidgetsBindingObserver {
             if (_exact == false) _check('Exact alarms', 'So they ring at the right minute', _exact, Alarms.askExact),
             _check('Full screen', 'So an alarm shows over the lock screen', _full, () => Phone.call<bool>('openFullScreen')),
             _check('No battery limits', 'So the phone doesn’t put Muse to sleep', _battery, () => Phone.call<bool>('openBattery')),
-            _check('Instant updates', switch ((_instant, _ntfy)) {
-              (true, _) => 'An alarm set by ChatGPT or Claude arrives in seconds, through the ntfy app',
-              (_, false) => 'Install the free ntfy app and open it once. Until then, new alarms can take 15 minutes to arrive',
-              _ => '${_xiaomi ? 'Xiaomi: turn on Autostart for ntfy too, then open ntfy and come back.' : 'Open the ntfy app once, then come back.'} Until then, new alarms can take 15 minutes to arrive',
-            }, _instant, _connect),
+            _check('Instant updates', _instant == true ? 'Connected to Muse: an alarm set by ChatGPT or Claude arrives in seconds' : 'Not connected to Muse right now. New alarms can take 15 minutes to arrive', _instant, _connect, action: 'Connect'),
             if (_xiaomi) ...[
               _check('Autostart', 'Xiaomi: turn it on for Muse, or alarms stop after a restart', _autostart, () => _opened('autostart', 'openAutostart'), unsure: true),
               _check('Show on lock screen', 'Xiaomi: in “Other permissions”, allow “Show on Lock screen” and “Open new windows while running in the background”', _lock, () => _opened('lockscreen', 'openXiaomiPermissions'), unsure: true),
@@ -240,6 +232,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ));
     if (sure != true) return;
     if (mounted) Navigator.pop(context);
+    await Phone.call<void>('stopListening');
     await widget.store.signOut();
   }
 

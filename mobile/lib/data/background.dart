@@ -1,8 +1,8 @@
 import 'dart:ui';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
-import 'package:unifiedpush/unifiedpush.dart';
 import 'package:workmanager/workmanager.dart';
 import 'alarms.dart';
 import 'db.dart';
@@ -61,50 +61,24 @@ void backgroundWork() => Workmanager().executeTask((_, _) async {
       return true;
     });
 
-/// Every 15 minutes, the shortest Android allows; UnifiedPush covers the rest.
+/// Every 15 minutes, the shortest Android allows; ListenService.kt
+/// covers the rest.
 Future<void> startPeriodicSync() async {
   await Workmanager().initialize(backgroundWork);
   await Workmanager().registerPeriodicTask('sync', 'sync', frequency: const Duration(minutes: 15), constraints: Constraints(networkType: NetworkType.connected), existingWorkPolicy: ExistingPeriodicWorkPolicy.keep);
 }
 
-bool _listening = false;
-
-Future<bool> hasNtfy() async {
+/// Started by ListenService.kt when Muse says that a reminder changed.
+@pragma('vm:entry-point')
+Future<void> syncNow() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
   try {
-    return (await UnifiedPush.getDistributors()).isNotEmpty;
-  } catch (_) {
-    return false;
-  }
-}
-
-/// Muse wakes the phone through the ntfy app (a UnifiedPush distributor). Safe
-/// to call again: Xiaomi drops the request while ntfy is not running.
-Future<bool> listenForPings(Store store, {required bool background}) async {
-  Future<void> save(String? url) async {
-    if (await store.db.get('push') == url) return;
-    await store.db.set('push', url);
+    final store = await openStore();
     await store.sync();
+    _tellApp();
+    await store.db.close(); // this process can run for weeks
+  } finally {
+    await const MethodChannel('muse/listen').invokeMethod<void>('done');
   }
-
-  if (!_listening) {
-    _listening = true;
-    await UnifiedPush.initialize(
-      onNewEndpoint: (endpoint, _) => save(endpoint.url),
-      onUnregistered: (_) => save(null),
-      onRegistrationFailed: (_, _) {},
-      onMessage: (_, _) async {
-        if (background) await store.load(); // this engine may be hours old
-        await store.sync();
-        _tellApp();
-      },
-    );
-  }
-  if (background || !store.signedIn) return false;
-  if (!await UnifiedPush.tryUseCurrentOrDefaultDistributor()) {
-    final all = await UnifiedPush.getDistributors();
-    if (all.isEmpty) return false; // no ntfy: the 15-minute check still works
-    await UnifiedPush.saveDistributor(all.contains('io.heckel.ntfy') ? 'io.heckel.ntfy' : all.first);
-  }
-  await UnifiedPush.register();
-  return true;
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { reminderMessage, sendPush, type DueReminder } from './notification.service.js'
+import { addPhoneStream, phoneConnected, reminderMessage, sendPush, type DueReminder } from './notification.service.js'
 
 const now = new Date('2026-12-23T06:00:00Z')
 const base = { id: '1', location: null, start_time: null, due_date: null, due_time: null, server: 'https://ntfy.sh', topic: 'muse-x', hide_text: false, ring: false }
@@ -38,4 +38,13 @@ test('push posts JSON to the ntfy root and reports a refusal', async () => {
     await assert.rejects(sendPush({ server: 'https://ntfy.sh', topic: 'muse-x' }, { title: 'a', message: 'b' }, true), /429/)
     assert.equal(calls[1].body.priority, 5, 'a ringing reminder uses the top priority')
   } finally { globalThis.fetch = original }
+})
+test('a phone counts as connected until its last connection closes', () => {
+  const written: string[] = [], stream = () => ({ write: (chunk: string) => written.push(chunk) })
+  const closeOld = addPhoneStream('u1', stream()), closeNew = addPhoneStream('u1', stream())
+  closeOld()
+  assert.deepEqual([phoneConnected('u1'), phoneConnected('u2')], [true, false])
+  closeNew()
+  assert.equal(phoneConnected('u1'), false)
+  assert.equal(written.length, 2)
 })

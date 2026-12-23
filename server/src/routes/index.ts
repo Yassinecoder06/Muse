@@ -79,7 +79,7 @@ router.delete('/tasks/:id', tasks.deleteTask)
 // Reminders on the phone
 router.get('/notifications', notifications.getNotifications).put('/notifications', notifications.saveNotifications)
 router.post('/notifications/test', notifications.testNotification)
-router.get('/phone', phone.getPhone).post('/phone/sync', phone.syncPhone).delete('/phone', phone.removePhone)
+router.get('/phone', phone.getPhone).get('/phone/events', phone.phoneEvents).post('/phone/sync', phone.syncPhone).delete('/phone', phone.removePhone)
 
 // Smart note schedule & task detection
 router.post('/notes/:id/detect', detection.detectFromNote)
