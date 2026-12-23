@@ -70,9 +70,9 @@ text feeds an AI run.
 | Method | Path | Request | Response |
 | --- | --- | --- | --- |
 | GET | `/api/notes` | `?scope=all\|favorites\|archive\|trash` | `Note[]` |
-| POST | `/api/notes` | `NoteInput` | 201 `Note` |
+| POST | `/api/notes` | `NoteInput`, `id?` (a UUID; repeating it returns the same note. Also for tasks and events) | 201 `Note` |
 | GET | `/api/notes/:id` | — | `Note` |
-| PUT | `/api/notes/:id` | Partial `NoteInput` | `Note` |
+| PUT | `/api/notes/:id` | Partial `NoteInput`, `base_content?` (the content the edit started from) | `Note`, or 409 `{ code: 'edit_conflict', note }` if it changed since |
 | DELETE | `/api/notes/:id` | — | 204; soft-delete |
 | POST | `/api/notes/:id/restore` | — | `Note` |
 | DELETE | `/api/notes/:id/permanent` | — | 204; hard-delete and remove vector |
@@ -98,6 +98,9 @@ most 50 characters. `Note` includes `tags` and `tasks` arrays. Specialized notes
 | DELETE | `/api/calendar/events/:id` | — | 204 |
 | GET / PUT | `/api/notifications` | `{ enabled, server, hideText }` | `{ enabled, server, topic, hideText }` |
 | POST | `/api/notifications/test` | `{ ring? }` | `{ ok }` |
+| GET | `/api/phone` | — | `{ name, seenAt, instant }` or `null` |
+| POST | `/api/phone/sync` | `{ name, pushEndpoint?, alarms: [{ id, at }] }`: every reminder the Android app has set | `{ ok }` |
+| DELETE | `/api/phone` | — | 204 |
 | POST | `/api/calendar/natural` | `{ text, note_id? }` | 201 parsed `CalendarEvent` |
 | GET | `/api/tasks` | `?completed=&note_id=` | `Task[]` |
 | POST | `/api/tasks` | `{ text, note_id?, due_date?, priority? }` | 201 `Task` |

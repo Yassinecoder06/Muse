@@ -13,7 +13,12 @@ export function PhoneNotifications() {
   const load = (next: PhoneNotificationSettings) => { setSettings(next); setServer(next.server) }
   const fail = (error: unknown) => setStatus({ ok: false, text: error instanceof Error ? error.message : 'Something went wrong.' })
 
-  useEffect(() => { api.phoneNotifications().then(load).catch(fail) }, [])
+  const [phone, setPhone] = useState<Awaited<ReturnType<typeof api.phone>>>(null)
+
+  useEffect(() => {
+    api.phoneNotifications().then(load).catch(fail)
+    api.phone().then(setPhone).catch(() => {}) // only decorates the row below
+  }, [])
 
   async function run(action: () => Promise<string | void>) {
     setBusy(true)
@@ -32,6 +37,11 @@ export function PhoneNotifications() {
 
   return (
     <SettingsCard title="Phone notifications" description="Task and event reminders on your phone, even when Muse is closed. Also for reminders set from ChatGPT, Claude or Bip." icon={<Smartphone size={16}/>}>
+      <SettingsRow label="Muse for Android" description={phone
+        ? `Connected: ${phone.name || 'your phone'}, last seen ${new Date(phone.seenAt).toLocaleString()}. ${phone.instant ? 'New alarms arrive in seconds.' : 'New alarms arrive within 15 minutes; turn on instant updates in the app’s settings.'} It rings by itself, so ntfy stays quiet for those.`
+        : 'Notes, calendar and alarms that ring until you stop them, also offline. Open this page on your phone to install it.'}>
+        <a className="setting-toggle" href="/downloads/muse.apk" download>{phone ? 'Download again' : 'Download'}</a>
+      </SettingsRow>
       {settings && <>
         <SettingsRow label="Send reminders to my phone" description="Uses ntfy, a free app for Android and iPhone.">
           <SettingsSwitch checked={settings.enabled} disabled={busy} onChange={enabled => void save({ enabled })} label="Send reminders to my phone"/>

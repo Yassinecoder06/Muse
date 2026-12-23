@@ -338,7 +338,21 @@ Open **Settings → AI providers**:
 
 Leaving the chat model empty uses Gemini if you added its key; without an embedding model, search matches keywords instead of meaning. If your chosen chat models all fail and a Gemini key is saved, Muse falls back to Gemini; remove that key to stay fully local. Changing the embedding model rebuilds your search index in the background; each embedding model has its own Qdrant collection, so switching back is safe. When Muse runs in Docker, `localhost` in an address means the machine running Docker, so the model server must listen on `0.0.0.0` (llama.cpp: `--host 0.0.0.0`; Ollama: `OLLAMA_HOST=0.0.0.0`), not only on `127.0.0.1`. Base URLs may point to private network addresses (for local and LAN models), but never to Muse's own internal services.
 
-### Reminders on your phone
+### Muse for Android
+
+The app rings by itself, like a clock: also offline, and also when the server is down. Open **Settings → General → Phone notifications** on your phone, download **Muse for Android**, sign in with your passphrase and follow the checklist. iPhones use ntfy (next section).
+
+| On the phone | On the web |
+| --- | --- |
+| Alarms and reminders, offline | AI providers, Bip and chats |
+| Add and finish tasks, events, alarms, notes | Research, templates, photo notes |
+| The month calendar | Note graph and insights |
+| Search and edit notes, offline | Secure Vault, connected AI apps |
+| Save text shared from another app | |
+
+Ask ChatGPT, Claude or Gemini to "ring me at 7" and the alarm appears in the app: within seconds if the ntfy app is installed (it carries the wake-up signal, never the text), otherwise within 15 minutes. While the app has a reminder set, Muse doesn't also send it through ntfy; if the phone hasn't synced for a day, ntfy takes over. Building the app is described in [`mobile/README.md`](mobile/README.md).
+
+### Reminders through ntfy
 
 1. In **Settings → General → Phone notifications**, turn on **Send reminders to my phone**.
 2. Install the ntfy app (Android or iPhone), subscribe to the private topic Muse shows, and press **Send test**.

@@ -1,9 +1,11 @@
 import type { Request, Response, NextFunction } from 'express'
 import { z } from 'zod'
-import { supabase } from '../supabase/client.js'
+import { existingRow, supabase } from '../supabase/client.js'
 import { reminderInstant, requestTimezone } from '../utils/timezone.js'
 
 const taskSchema = z.object({
+  // Chosen by the phone, so sending the same creation twice makes one item.
+  id: z.string().uuid().optional(),
   text: z.string().trim().min(1, 'Task text is required').max(2000),
   completed: z.boolean().optional().default(false),
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
@@ -73,6 +75,7 @@ export async function createTask(req: Request, res: Response, next: NextFunction
     const { data, error } = await supabase
       .from('tasks')
       .insert({
+        id: body.id,
         user_id: req.userId!,
         note_id: body.note_id || null,
         text: body.text,
@@ -86,6 +89,7 @@ export async function createTask(req: Request, res: Response, next: NextFunction
       .select()
       .single()
 
+    if (error?.code === '23505' && body.id) return res.json(await existingRow('tasks', body.id, req.userId!))
     if (error) throw error
     res.status(201).json(data)
   } catch (error) {
@@ -96,7 +100,7 @@ export async function createTask(req: Request, res: Response, next: NextFunction
 export async function updateTask(req: Request, res: Response, next: NextFunction) {
   try {
     const id = z.string().uuid().parse(req.params.id)
-    const body = taskSchema.partial().parse(req.body)
+    const body = taskSchema.omit({ id: true }).partial().parse(req.body)
 
     const { data: current, error: currentError } = await supabase
       .from('tasks')
