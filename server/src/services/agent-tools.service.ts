@@ -791,7 +791,7 @@ export async function executeAgentTool(
       case 'run_code': {
         const code = String(args.code || args.script || '').trim()
         if (!code) throw new Error('Code to execute cannot be empty')
-        const exec = executeInSandbox(code)
+        const exec = await executeInSandbox(code)
         return {
           toolName: name,
           args,

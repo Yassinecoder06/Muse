@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Routes, Route, useNavigate, useParams } from 'react-router-dom'
 import { X } from 'lucide-react'
@@ -7,21 +7,23 @@ import { chatModel, setChatModel } from './services/settings'
 import type { Note, NoteInput, SpecializedCategory } from './types'
 import { Dashboard } from './pages/Dashboard'
 import { Editor } from './components/Editor'
-import { CalendarView } from './components/CalendarView'
-import { TasksView } from './components/TasksView'
-import { AnalyticsView } from './components/AnalyticsView'
 import { CommandPalette } from './components/CommandPalette'
 import { ChatPanel } from './components/ChatPanel'
-import { AssistantWorkspace } from './components/AssistantWorkspace'
 import { ResearchPanel } from './components/ResearchPanel'
-import { GraphView } from './components/GraphView'
 import { Toast, type ToastAction } from './components/Toast'
 import { SpecializedNotePanel } from './components/SpecializedNotePanel'
 import { RobotCompanion } from './components/RobotCompanion/RobotCompanion'
 import { OwnerGate } from './components/OwnerGate'
-import { SettingsPage } from './pages/settings/SettingsPage'
 import { BipAlarmCenter } from './components/BipAlarmCenter'
 import type { CustomTemplate } from './services/templates'
+
+// Screens load when they are opened, so the first page is not waiting for them.
+const CalendarView = lazy(() => import('./components/CalendarView').then(m => ({ default: m.CalendarView })))
+const TasksView = lazy(() => import('./components/TasksView').then(m => ({ default: m.TasksView })))
+const AnalyticsView = lazy(() => import('./components/AnalyticsView').then(m => ({ default: m.AnalyticsView })))
+const AssistantWorkspace = lazy(() => import('./components/AssistantWorkspace').then(m => ({ default: m.AssistantWorkspace })))
+const GraphView = lazy(() => import('./components/GraphView').then(m => ({ default: m.GraphView })))
+const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then(m => ({ default: m.SettingsPage })))
 
 function MuseApp() {
   const navigate = useNavigate()
@@ -251,7 +253,7 @@ function MuseApp() {
 
   return <>
     {notesQuery.isLoading ? <div className="app-loading"><div className="loader"/>Loading your space</div> : (
-      <Routes>
+      <Suspense fallback={<div className="app-loading"><div className="loader"/>Opening</div>}><Routes>
         <Route path="/" element={dashboard}/>
         <Route path="/note/:id" element={<NoteRoute toast={setToast}/>}/>
         <Route path="/graph" element={<GraphView onBack={() => navigate('/')} create={() => create.mutate()}/>}/>
@@ -271,7 +273,7 @@ function MuseApp() {
           onChangeName={() => { localStorage.removeItem('muse-user-name'); setNamePrompt(true); navigate('/') }}
         />}/>
         <Route path="*" element={dashboard}/>
-      </Routes>
+      </Routes></Suspense>
     )}
     <CommandPalette open={command} close={() => setCommand(false)} create={() => create.mutate()} ask={() => navigate('/assistant')} theme={() => setDark(!dark)}/>
     {ask && <ChatPanel mode="search" onClose={() => setAsk(false)} onCreateNote={input => create.mutate(input)}/>}
