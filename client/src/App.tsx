@@ -329,7 +329,7 @@ function NoteRoute({ toast }: { toast: (message: string | { message: string; act
       await api.createNote({ title: `${input.title ?? saved?.title ?? ''} (from web)`.trim(), content: input.content })
       await refresh()
       setVersion(value => value + 1)
-      toast('This note was also changed on your phone. Your version was saved as a new note.')
+      toast('This note was also changed somewhere else. Your version was saved as a new note.')
     }
   })
   // Show the phone's edit in an open note, unless someone is typing in it here.
