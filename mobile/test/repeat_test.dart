@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muse_mobile/data/alarms.dart';
 import 'package:muse_mobile/data/models.dart';
 import 'package:muse_mobile/data/repeat.dart';
+import 'package:muse_mobile/data/store.dart';
 import 'package:muse_mobile/data/summary.dart';
 import 'fake_muse.dart';
 
@@ -52,6 +53,25 @@ void main() {
     expect((plan.first.reminderAt, plan.first.day, plan.first.key, plan.length), (DateTime(2026, 12, 24, 12, 10), DateTime(2026, 12, 24), 'i@snooze', 15));
     final meeting = planAlarms([event({'snoozed_until': isoUtc(DateTime(2026, 12, 21, 9, 40))})], DateTime(2026, 12, 21, 9, 31));
     expect((meeting.first.key, meeting.first.day, meeting[1].reminderAt), ('e@snooze', DateTime(2026, 12, 21), DateTime(2026, 12, 28, 9, 30)));
+  });
+
+  test('the list shows the snoozed time, for that day only', () {
+    final pills = task({'snoozed_until': isoUtc(DateTime(2026, 12, 24, 12, 10))});
+    expect(pills.current(now)!.ringsAt(now), DateTime(2026, 12, 24, 12, 10));
+    expect(pills.onDay(DateTime(2026, 12, 25), now).single.ringsAt(now), DateTime(2026, 12, 25, 7));
+  });
+
+  test('a sync in the background ends "can’t be reached"', () async {
+    final muse = FakeMuse();
+    final (store, _) = await signedInStore(muse);
+    muse.online = false;
+    await store.sync();
+    expect(store.state, SyncState.offline);
+    await store.refresh();
+    expect(store.state, SyncState.offline);
+    await store.db.set('last_sync', DateTime.now().toIso8601String());
+    await store.refresh();
+    expect(store.state, SyncState.idle);
   });
 
   test('the calendar shows what is to come, and events of the past', () {

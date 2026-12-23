@@ -46,6 +46,12 @@ class Store extends ChangeNotifier {
     ];
     notes = [for (final json in await db.items('note')) Note(json)]..sort((a, b) => b.updated.compareTo(a.updated));
     waiting = (await db.outbox()).length;
+    // The background may have reached Muse since this screen could not.
+    final synced = DateTime.tryParse(await db.get('last_sync') ?? '');
+    if (synced != null && (lastSync == null || synced.isAfter(lastSync!))) {
+      lastSync = synced;
+      if (state == SyncState.offline) state = SyncState.idle;
+    }
     if (schedule != null) onPhone = {for (final e in await schedule!(entries, lastSync)) e.key};
     notifyListeners();
   }

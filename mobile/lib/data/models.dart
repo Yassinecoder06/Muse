@@ -151,6 +151,9 @@ class Entry {
     return [...coming, _on(of?.day ?? from, snoozedTo: snooze)]..sort((a, b) => a.reminderAt!.compareTo(b.reminderAt!));
   }
 
+  /// When it rings next. Snoozing a repeating one moves this time only.
+  DateTime? ringsAt(DateTime now) => series?.reminders(now, now).where((e) => e.snoozed && e.day == day).firstOrNull?.reminderAt ?? reminderAt;
+
   /// The fields after finishing [d], as the server works them out: the next day,
   /// or the end. A day already behind changes nothing.
   Map<String, dynamic> finish(DateTime d) {

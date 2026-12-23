@@ -630,10 +630,17 @@
 }
 @media (max-width: 960px) {
   .calendar-main-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
+@media (max-width: 680px) {
+  .calendar-topbar { height: auto; flex-wrap: wrap; gap: 8px; padding: 10px 14px; }
+  .calendar-main-grid { padding: 0 14px 60px; }
+  .calendar-grid-card { padding: 12px 8px !important; }
+  .calendar-grid-card .days-grid { gap: 3px; }
+  .calendar-grid-card .day-cell { min-height: 74px; padding: 4px; }
+}
 .calendar-grid-card {
   background: #fff;
   border: 1px solid #eae7f0;
@@ -648,7 +655,7 @@
 
 .weekdays-row {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   text-align: center;
   font-size: 11px;
   font-weight: 700;
@@ -663,7 +670,7 @@
 
 .days-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 7px;
 }
 .day-cell {
@@ -961,6 +968,7 @@
 [data-theme=dark] .agenda-event-card h4 {
   color: #eee9f7;
 }
+.event-location > svg { flex-shrink: 0; }
 .event-location {
   display: flex;
   align-items: center;
@@ -1189,7 +1197,7 @@
 }
 @media (max-width: 900px) {
   .tasks-layout-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1478,6 +1486,13 @@
   color: #9490a0;
 }
 
+@media (max-width: 680px) {
+  .tasks-topbar { padding: 0 14px; }
+  .tasks-layout-grid { padding: 0 14px 60px; }
+  .day-tasks-table-card { padding: 16px 12px; }
+  .add-task-form { flex-wrap: wrap; }
+  .add-task-form input[type=text] { flex: 1 0 100%; }
+}
 .tasks-table {
   width: 100%;
   border-collapse: separate;
@@ -5168,6 +5183,8 @@
 .reminder-save:disabled { opacity: .6; }
 .reminder-clear { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; font-size: 12px; color: #b91c1c; background: transparent; }
 .reminder-hint { font-size: 11px; color: #8a8494; }
+.task-due-time { white-space: nowrap; }
+.task-due-time svg { display: inline; vertical-align: -1px; }
 .reminder-repeat, .manual-repeat { display: grid; gap: 4px; font-size: 11px; font-weight: 600; color: #5d5868; }
 [data-theme=dark] :is(.reminder-repeat, .manual-repeat) { color: #bcb7c6; }
 .repeat-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }

@@ -32,7 +32,7 @@ class EntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final e = entry, scheme = Theme.of(context).colorScheme, color = e.type.color(context), when = e.when, at = e.reminderAt;
+    final e = entry, scheme = Theme.of(context).colorScheme, color = e.type.color(context), when = e.when, at = e.ringsAt(DateTime.now());
     final time = when == null ? null : e.allDay ? (e.isTask ? null : 'All day') : e.end != null && !e.isTask && dayOf(e.end!) == dayOf(when) && e.end != when ? '${clock.format(when)} – ${clock.format(e.end!)}' : clock.format(when);
     final facts = [e.type.word, if (showDay && when != null) dayName(when), ?time, if (e.location.isNotEmpty) e.location, ?(e.series ?? e).repeat?.label].join(' · ');
     final coming = !e.done && at != null && at.isAfter(DateTime.now());
