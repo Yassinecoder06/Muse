@@ -73,9 +73,17 @@ class _MuseAppState extends State<MuseApp> with WidgetsBindingObserver {
     await listenForPings(store, background: false);
   }
 
+  Future<void> _resumed() async {
+    final store = _store;
+    if (store == null) return;
+    await store.refresh();
+    await store.sync();
+    if (store.signedIn && await store.db.get('push') == null) await listenForPings(store, background: false);
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _store?.refresh().then((_) => _store?.sync());
+    if (state == AppLifecycleState.resumed) _resumed();
   }
 
   @override

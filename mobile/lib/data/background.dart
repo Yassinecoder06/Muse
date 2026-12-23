@@ -67,7 +67,18 @@ Future<void> startPeriodicSync() async {
   await Workmanager().registerPeriodicTask('sync', 'sync', frequency: const Duration(minutes: 15), constraints: Constraints(networkType: NetworkType.connected), existingWorkPolicy: ExistingPeriodicWorkPolicy.keep);
 }
 
-/// Muse wakes the phone through the ntfy app (a UnifiedPush distributor).
+bool _listening = false;
+
+Future<bool> hasNtfy() async {
+  try {
+    return (await UnifiedPush.getDistributors()).isNotEmpty;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Muse wakes the phone through the ntfy app (a UnifiedPush distributor). Safe
+/// to call again: Xiaomi drops the request while ntfy is not running.
 Future<bool> listenForPings(Store store, {required bool background}) async {
   Future<void> save(String? url) async {
     if (await store.db.get('push') == url) return;
@@ -75,16 +86,19 @@ Future<bool> listenForPings(Store store, {required bool background}) async {
     await store.sync();
   }
 
-  await UnifiedPush.initialize(
-    onNewEndpoint: (endpoint, _) => save(endpoint.url),
-    onUnregistered: (_) => save(null),
-    onRegistrationFailed: (_, _) {},
-    onMessage: (_, _) async {
-      if (background) await store.load(); // this engine may be hours old
-      await store.sync();
-      _tellApp();
-    },
-  );
+  if (!_listening) {
+    _listening = true;
+    await UnifiedPush.initialize(
+      onNewEndpoint: (endpoint, _) => save(endpoint.url),
+      onUnregistered: (_) => save(null),
+      onRegistrationFailed: (_, _) {},
+      onMessage: (_, _) async {
+        if (background) await store.load(); // this engine may be hours old
+        await store.sync();
+        _tellApp();
+      },
+    );
+  }
   if (background || !store.signedIn) return false;
   if (!await UnifiedPush.tryUseCurrentOrDefaultDistributor()) {
     final all = await UnifiedPush.getDistributors();

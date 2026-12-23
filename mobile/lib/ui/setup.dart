@@ -84,19 +84,21 @@ class PhoneChecks extends StatefulWidget {
 }
 
 class _PhoneChecksState extends State<PhoneChecks> with WidgetsBindingObserver {
-  bool? _notify, _exact, _full, _battery;
+  bool? _notify, _exact, _full, _battery, _instant, _ntfy;
   bool _xiaomi = false, _autostart = false, _lock = false, _testing = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.store.addListener(_read); // instant updates turn on by themselves, a little later
     _read();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.store.removeListener(_read);
     super.dispose();
   }
 
@@ -108,9 +110,10 @@ class _PhoneChecksState extends State<PhoneChecks> with WidgetsBindingObserver {
   Future<void> _read() async {
     final notify = await Alarms.notificationsOn(), exact = await Alarms.exactOn(), full = await Phone.call<bool>('fullScreenOn'), battery = await Phone.call<bool>('batteryOn'), xiaomi = await Phone.call<bool>('xiaomi') ?? false;
     final autostart = await widget.store.db.get('autostart') != null, lock = await widget.store.db.get('lockscreen') != null;
+    final instant = await widget.store.db.get('push') != null, ntfy = await hasNtfy();
     if (!mounted) return;
     final gained = _notify == false && notify;
-    setState(() { _notify = notify; _exact = exact; _full = full; _battery = battery; _xiaomi = xiaomi; _autostart = autostart; _lock = lock; });
+    setState(() { _notify = notify; _exact = exact; _full = full; _battery = battery; _xiaomi = xiaomi; _autostart = autostart; _lock = lock; _instant = instant; _ntfy = ntfy; });
     if (gained) widget.store.sync();
   }
 
@@ -118,6 +121,15 @@ class _PhoneChecksState extends State<PhoneChecks> with WidgetsBindingObserver {
     if (!await Alarms.askNotifications()) await Phone.call<bool>('openNotifications');
     await _read();
     await widget.store.sync();
+  }
+
+  Future<void> _connect() async {
+    if (_ntfy != true) {
+      await Phone.call<bool>('openUrl', 'https://play.google.com/store/apps/details?id=io.heckel.ntfy');
+    } else {
+      if (_xiaomi) await Phone.call<bool>('openAutostart');
+      await listenForPings(widget.store, background: false);
+    }
   }
 
   Future<void> _opened(String key, String method) async {
@@ -145,6 +157,11 @@ class _PhoneChecksState extends State<PhoneChecks> with WidgetsBindingObserver {
             if (_exact == false) _check('Exact alarms', 'So they ring at the right minute', _exact, Alarms.askExact),
             _check('Full screen', 'So an alarm shows over the lock screen', _full, () => Phone.call<bool>('openFullScreen')),
             _check('No battery limits', 'So the phone doesn’t put Muse to sleep', _battery, () => Phone.call<bool>('openBattery')),
+            _check('Instant updates', switch ((_instant, _ntfy)) {
+              (true, _) => 'An alarm set by ChatGPT or Claude arrives in seconds, through the ntfy app',
+              (_, false) => 'Install the free ntfy app and open it once. Until then, new alarms can take 15 minutes to arrive',
+              _ => '${_xiaomi ? 'Xiaomi: turn on Autostart for ntfy too, then open ntfy and come back.' : 'Open the ntfy app once, then come back.'} Until then, new alarms can take 15 minutes to arrive',
+            }, _instant, _connect),
             if (_xiaomi) ...[
               _check('Autostart', 'Xiaomi: turn it on for Muse, or alarms stop after a restart', _autostart, () => _opened('autostart', 'openAutostart'), unsure: true),
               _check('Show on lock screen', 'Xiaomi: in “Other permissions”, allow “Show on Lock screen” and “Open new windows while running in the background”', _lock, () => _opened('lockscreen', 'openXiaomiPermissions'), unsure: true),
@@ -192,7 +209,6 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   String? _sound;
-  bool? _push;
 
   @override
   void initState() {
@@ -201,8 +217,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _read() async {
-    final uri = await widget.store.db.get('sound'), name = await Phone.call<String>('soundName', uri ?? 'content://settings/system/alarm_alert'), push = await widget.store.db.get('push') != null;
-    if (mounted) setState(() { _sound = name ?? 'Phone’s alarm sound'; _push = push; });
+    final uri = await widget.store.db.get('sound'), name = await Phone.call<String>('soundName', uri ?? 'content://settings/system/alarm_alert');
+    if (mounted) setState(() => _sound = name ?? 'Phone’s alarm sound');
   }
 
   Future<void> _pick() async {
@@ -210,13 +226,6 @@ class _SettingsPageState extends State<SettingsPage> {
     if (uri == null) return;
     await widget.store.db.set('sound', uri);
     await widget.store.refresh(); // sets every alarm again with the new sound
-    await _read();
-  }
-
-  Future<void> _connect() async {
-    final messenger = ScaffoldMessenger.of(context);
-    if (!await listenForPings(widget.store, background: false)) messenger.showSnackBar(const SnackBar(content: Text('Install the free ntfy app first, open it once, then try again.')));
-    await Future<void>.delayed(const Duration(seconds: 2));
     await _read();
   }
 
@@ -255,12 +264,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     title: Text(switch (s.state) { SyncState.offline => 'Muse can’t be reached', SyncState.signedOut => 'Signed out by Muse', SyncState.syncing => 'Updating…', _ => 'Up to date' }),
                     subtitle: Text([Uri.parse(s.api?.server ?? defaultServer).host, if (last != null) 'updated ${TimeOfDay.fromDateTime(last).format(context)}', if (s.waiting > 0) '${s.waiting} waiting to be sent'].join(' · ')),
                     trailing: s.state == SyncState.signedOut ? FilledButton.tonal(onPressed: () { Navigator.pop(context); widget.onSignIn(); }, child: const Text('Sign in')) : IconButton(tooltip: 'Update now', icon: const Icon(Icons.sync), onPressed: s.sync),
-                  ),
-                  ListTile(
-                    leading: Icon(_push == true ? Icons.bolt : Icons.schedule),
-                    title: Text(_push == true ? 'Instant updates are on' : 'Updates every 15 minutes'),
-                    subtitle: Text(_push == true ? 'An alarm set by ChatGPT or Claude arrives in seconds, through the ntfy app.' : 'With the ntfy app installed, new alarms arrive in seconds instead.'),
-                    trailing: _push == true ? null : FilledButton.tonal(onPressed: _connect, child: const Text('Turn on')),
                   ),
                 ]),
               ),

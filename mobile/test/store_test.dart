@@ -196,6 +196,13 @@ void main() {
     expect(Entry.reminderFor(DateTime(2026, 12, 24), untimedTask: true, minutes: 60), DateTime(2026, 12, 24, 8));
     final past = task({'reminder_at': isoUtc(DateTime(2026, 12, 23, 11))}), done = task({'completed': true, 'reminder_at': isoUtc(DateTime(2026, 12, 25))});
     expect(planAlarms([past, done, early], now), [early]);
+    // Due 40 seconds ago and never set here: ring now. Once set, or on the first sync, or if quiet or old: no.
+    Entry due(DateTime at, {bool ring = true}) => task({'reminder_at': isoUtc(at), 'reminder_ring': ring});
+    final justDue = due(DateTime(2026, 12, 23, 11, 59, 20));
+    expect(lateAlarms([justDue], {}, now), [justDue]);
+    expect(lateAlarms([justDue], {'i': isoUtc(justDue.reminderAt!)}, now), isEmpty);
+    expect(lateAlarms([justDue], null, now), isEmpty);
+    expect(lateAlarms([due(DateTime(2026, 12, 23, 11, 59, 20), ring: false), due(DateTime(2026, 12, 23, 11, 50)), early], {}, now), isEmpty);
     expect(alarmId('00000000-0000-0000-0000-000000000001'), alarmId('00000000-0000-0000-0000-000000000001'));
     expect(alarmId('a'), isNot(alarmId('b')));
     expect(newId(), matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')));
