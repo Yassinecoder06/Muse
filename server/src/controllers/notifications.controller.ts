@@ -25,7 +25,8 @@ export async function testNotification(req: Request, res: Response, next: NextFu
     const settings = await getNotificationSettings(req.userId!)
     if (!settings?.enabled) return res.status(400).json({ error: 'Turn on phone notifications first.' })
     try {
-      await sendPush(settings, { title: 'Muse', message: 'Phone notifications work. Beep boop!' })
+      const ring = req.body?.ring === true
+      await sendPush(settings, { title: 'Muse', message: ring ? 'Ringing works if this keeps going until you dismiss it.' : 'Phone notifications work. Beep boop!' }, ring)
     } catch (error) {
       return res.status(502).json({ error: `The notification could not be sent: ${(error as Error).message}` })
     }

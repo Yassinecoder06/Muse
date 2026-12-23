@@ -3,12 +3,17 @@ import { Bell, BellOff, BellRing, X } from 'lucide-react'
 import type { Task } from '../types'
 import { REMINDER_PRESETS, describeReminder, localDateKey } from '../services/reminders'
 
-type ReminderPatch = { due_date?: string | null; due_time?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null }
+type ReminderPatch = { due_date?: string | null; due_time?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null; reminder_ring?: boolean }
 
 function toLocalInput(iso: string | null | undefined) {
   if (!iso) return ''
   const date = new Date(iso)
   return `${localDateKey(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+/** Ring the phone until dismissed, instead of one notification. */
+export function RingToggle({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange: (ring: boolean) => void }) {
+  return <label className="ring-toggle"><input type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)}/> Ring phone until dismissed</label>
 }
 
 /** Bell button + popover to set when Bip should ring for a task. */
@@ -20,6 +25,7 @@ export function ReminderPicker({ task, onSave }: { task: Task; onSave: (patch: R
   )
   const [customMinutes, setCustomMinutes] = useState('')
   const [exactAt, setExactAt] = useState(toLocalInput(task.reminder_at))
+  const [ring, setRing] = useState(Boolean(task.reminder_ring))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -31,6 +37,7 @@ export function ReminderPicker({ task, onSave }: { task: Task; onSave: (patch: R
     setMode(task.reminder_at ? (typeof task.reminder_minutes_before === 'number' ? String(task.reminder_minutes_before) : 'custom') : 'none')
     setExactAt(toLocalInput(task.reminder_at))
     setCustomMinutes('')
+    setRing(Boolean(task.reminder_ring))
     setError('')
     setOpen(true)
   }
@@ -44,7 +51,7 @@ export function ReminderPicker({ task, onSave }: { task: Task; onSave: (patch: R
 
   async function save() {
     setError('')
-    const patch: ReminderPatch = {}
+    const patch: ReminderPatch = { reminder_ring: ring && mode !== 'none' }
     if (dueTime !== (task.due_time || '').slice(0, 5)) patch.due_time = dueTime || null
     if (mode === 'none') {
       patch.reminder_minutes_before = null
@@ -114,6 +121,7 @@ export function ReminderPicker({ task, onSave }: { task: Task; onSave: (patch: R
               <input type="datetime-local" value={exactAt} onChange={event => setExactAt(event.target.value)} autoFocus />
             </label>
           )}
+          {mode !== 'none' && <RingToggle checked={ring} onChange={setRing} />}
           {!task.due_date && mode !== 'none' && mode !== 'custom' && <small className="reminder-hint">No due date yet: today will be used.</small>}
           {error && <small className="reminder-error" role="alert">{error}</small>}
           <footer>

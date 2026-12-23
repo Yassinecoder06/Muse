@@ -1447,6 +1447,9 @@
 .tasks-table-wrapper {
   overflow-x: auto;
 }
+/* The scrolling wrapper would cut off the open reminder popover. */
+.tasks-table-wrapper:has(.reminder-popover) { padding-bottom: 320px; }
+@media (min-width: 1000px) { .tasks-table-wrapper:has(.reminder-popover) { overflow: visible; padding-bottom: 0; } }
 .tasks-empty-state {
   text-align: center;
   padding: 50px 20px;
@@ -5158,6 +5161,8 @@
 .reminder-popover header { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
 .reminder-popover label { display: grid; gap: 4px; font-size: 11px; font-weight: 600; color: #5d5868; }
 .reminder-popover input, .reminder-popover select { padding: 7px 8px; border: 1px solid #ddd8e6; border-radius: 8px; font-size: 13px; background: #fff; color: #2a2733; }
+.ring-toggle, .reminder-popover .ring-toggle, .manual-form .ring-toggle { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; }
+.ring-toggle input[type=checkbox] { width: auto; margin: 0; }
 .reminder-popover footer { display: flex; justify-content: flex-end; gap: 8px; }
 .reminder-save { padding: 7px 14px; border-radius: 8px; background: #7c3aed; color: #fff; font-weight: 700; font-size: 12px; }
 .reminder-save:disabled { opacity: .6; }
