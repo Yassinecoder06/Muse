@@ -1,9 +1,11 @@
 import type { Request, Response, NextFunction } from 'express'
 import { z } from 'zod'
-import { supabase } from '../supabase/client.js'
+import { existingRow, supabase } from '../supabase/client.js'
 import { reminderInstant, requestTimezone } from '../utils/timezone.js'
 
 const taskSchema = z.object({
+  // Chosen by the phone, so sending the same creation twice makes one item.
+  id: z.string().uuid().optional(),
   text: z.string().trim().min(1, 'Task text is required').max(2000),
   completed: z.boolean().optional().default(false),
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
@@ -12,7 +14,9 @@ const taskSchema = z.object({
   note_id: z.string().uuid().optional().nullable(),
   // Either "N minutes before the due time" or an exact moment; null clears.
   reminder_minutes_before: z.number().int().min(0).max(43200).optional().nullable(),
-  reminder_at: z.string().datetime({ offset: true }).optional().nullable()
+  reminder_at: z.string().datetime({ offset: true }).optional().nullable(),
+  // Ring the phone until dismissed, instead of one notification.
+  reminder_ring: z.boolean().optional()
 })
 
 type TaskRow = { due_date: string | null; due_time: string | null; reminder_minutes_before: number | null; reminder_at: string | null }
@@ -71,6 +75,7 @@ export async function createTask(req: Request, res: Response, next: NextFunction
     const { data, error } = await supabase
       .from('tasks')
       .insert({
+        id: body.id,
         user_id: req.userId!,
         note_id: body.note_id || null,
         text: body.text,
@@ -78,11 +83,13 @@ export async function createTask(req: Request, res: Response, next: NextFunction
         due_date: body.due_date || null,
         due_time: body.due_time || null,
         priority: body.priority,
+        reminder_ring: body.reminder_ring,
         ...resolveReminder(body, null, requestTimezone(req))
       })
       .select()
       .single()
 
+    if (error?.code === '23505' && body.id) return res.json(await existingRow('tasks', body.id, req.userId!))
     if (error) throw error
     res.status(201).json(data)
   } catch (error) {
@@ -93,7 +100,7 @@ export async function createTask(req: Request, res: Response, next: NextFunction
 export async function updateTask(req: Request, res: Response, next: NextFunction) {
   try {
     const id = z.string().uuid().parse(req.params.id)
-    const body = taskSchema.partial().parse(req.body)
+    const body = taskSchema.omit({ id: true }).partial().parse(req.body)
 
     const { data: current, error: currentError } = await supabase
       .from('tasks')

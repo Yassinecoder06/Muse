@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Bell, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, MapPin, Plus, Sparkles, Trash2, FileText, X } from 'lucide-react'
 import { api } from '../services/api'
 import type { CalendarEvent } from '../types'
+import { RingToggle } from './ReminderPicker'
 import { REMINDER_PRESETS, describeMinutes, describeReminder } from '../services/reminders'
 
 const NO_REMINDER = 'none'
@@ -63,6 +64,7 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
   const [manualDuration, setManualDuration] = useState('60')
   const [manualLocation, setManualLocation] = useState('')
   const [manualReminder, setManualReminder] = useState<number | null>(null)
+  const [manualRing, setManualRing] = useState(false)
 
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
@@ -112,6 +114,7 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
       setManualModal(false)
       setManualTitle('')
       setManualReminder(null)
+      setManualRing(false)
       queryClient.invalidateQueries({ queryKey: ['calendar-events'] })
       if (newEvent?.start_time) {
         setSelectedDate(new Date(newEvent.start_time))
@@ -120,7 +123,7 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
   })
 
   const saveReminder = useMutation({
-    mutationFn: ({ id, minutes }: { id: string; minutes: number | null }) => api.updateEvent(id, { reminder_minutes_before: minutes }),
+    mutationFn: ({ id, patch }: { id: string; patch: Pick<CalendarEvent, 'reminder_minutes_before' | 'reminder_ring'> }) => api.updateEvent(id, patch),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['calendar-events'] })
       queryClient.invalidateQueries({ queryKey: ['alarm-events'] })
@@ -173,7 +176,8 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
       end_time: end.toISOString(),
       all_day: false,
       location: manualLocation.trim(),
-      reminder_minutes_before: manualReminder
+      reminder_minutes_before: manualReminder,
+      reminder_ring: manualRing && manualReminder !== null
     })
   }
 
@@ -348,9 +352,10 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
                       <EventReminderSelect
                         minutes={event.reminder_minutes_before ?? null}
                         exact={event.reminder_minutes_before == null ? describeReminder(event) : null}
-                        onChange={minutes => saveReminder.mutate({ id: event.id, minutes })}
+                        onChange={minutes => saveReminder.mutate({ id: event.id, patch: minutes === null ? { reminder_minutes_before: null, reminder_ring: false } : { reminder_minutes_before: minutes } })}
                       />
                     </p>
+                    {event.reminder_at && <RingToggle checked={Boolean(event.reminder_ring)} disabled={saveReminder.isPending} onChange={ring => saveReminder.mutate({ id: event.id, patch: { reminder_ring: ring } })} />}
                     {saveReminder.isError && saveReminder.variables?.id === event.id && <p className="nl-error" role="alert">The reminder was not saved. Try again.</p>}
 
                     <div className="agenda-card-footer">
@@ -431,6 +436,7 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
                 <span>Reminder</span>
                 <EventReminderSelect minutes={manualReminder} onChange={setManualReminder} />
               </label>
+              {manualReminder !== null && <RingToggle checked={manualRing} onChange={setManualRing} />}
               <div className="modal-actions">
                 <button type="button" onClick={() => setManualModal(false)} className="cancel-btn">Cancel</button>
                 <button type="submit" disabled={createManual.isPending || !manualTitle.trim()} className="save-btn">

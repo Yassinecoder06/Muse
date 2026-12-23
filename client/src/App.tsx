@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Routes, Route, useNavigate, useParams } from 'react-router-dom'
 import { X } from 'lucide-react'
@@ -310,12 +310,35 @@ function NoteRoute({ toast }: { toast: (message: string | { message: string; act
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const noteQuery = useQuery({ queryKey: ['note', id], queryFn: () => api.getNote(id!), enabled: !!id, refetchInterval: 4000 })
+  // What the open editor started from. The phone may change the same note.
+  const base = useRef<{ id: string; content: string } | null>(null)
+  const [version, setVersion] = useState(0)
+  const saved = noteQuery.data
+  if (saved && base.current?.id !== saved.id) base.current = { id: saved.id, content: saved.content }
   const update = useMutation({
-    mutationFn: (input: NoteInput) => api.updateNote(id!, input),
+    scope: { id: `note-${id}` }, // one save at a time, so each starts from the last
+    mutationFn: async (input: NoteInput) => {
+      if (input.content === undefined || base.current?.id !== id) return api.updateNote(id!, input)
+      const note = await api.updateNote(id!, input, base.current?.content)
+      base.current = { id: note.id, content: note.content }
+      return note
+    },
     onSuccess: note => { queryClient.setQueryData(['note', id], note); queryClient.invalidateQueries({ queryKey: ['notes'] }) },
-    onError: () => toast('Unable to save changes.')
+    onError: async (error: Error & { code?: string }, input) => {
+      if (error.code !== 'edit_conflict') return toast('Unable to save changes.')
+      await api.createNote({ title: `${input.title ?? saved?.title ?? ''} (from web)`.trim(), content: input.content })
+      await refresh()
+      setVersion(value => value + 1)
+      toast('This note was also changed somewhere else. Your version was saved as a new note.')
+    }
   })
-  async function refresh(): Promise<Note> { const note = await api.getNote(id!); queryClient.setQueryData(['note', id], note); queryClient.invalidateQueries({ queryKey: ['notes'] }); return note }
+  // Show the phone's edit in an open note, unless someone is typing in it here.
+  useEffect(() => {
+    if (!saved || !base.current || saved.content === base.current.content || update.isPending || document.activeElement?.closest('.editor-page')) return
+    base.current = { id: saved.id, content: saved.content }
+    setVersion(value => value + 1)
+  }, [saved, update.isPending])
+  async function refresh(): Promise<Note> { const note = await api.getNote(id!); base.current = { id: note.id, content: note.content }; queryClient.setQueryData(['note', id], note); queryClient.invalidateQueries({ queryKey: ['notes'] }); return note }
   async function trash() {
     await api.deleteNote(id!)
     queryClient.invalidateQueries({ queryKey: ['notes'] })
@@ -337,7 +360,7 @@ function NoteRoute({ toast }: { toast: (message: string | { message: string; act
   async function removePermanently() { await api.permanentlyDeleteNote(id!); queryClient.removeQueries({ queryKey: ['note', id] }); queryClient.invalidateQueries({ queryKey: ['notes'] }); navigate('/') }
   if (noteQuery.isLoading) return <div className="app-loading"><div className="loader"/>Opening note</div>
   if (!noteQuery.data) return <div className="app-loading">That note could not be found.</div>
-  return <Editor note={noteQuery.data} onBack={() => navigate('/')} save={input => update.mutateAsync(input)} refresh={refresh} trash={trash} restore={restore} permanentlyDelete={removePermanently} onToast={toast}/>
+  return <Editor key={version} note={noteQuery.data} onBack={() => navigate('/')} save={input => update.mutateAsync(input)} refresh={refresh} trash={trash} restore={restore} permanentlyDelete={removePermanently} onToast={toast}/>
 }
 
 export default function App() { return <OwnerGate><MuseApp/></OwnerGate> }

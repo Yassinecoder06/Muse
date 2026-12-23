@@ -25,7 +25,7 @@ async function failure(response: Response, fallback: string): Promise<never> {
   // Gateway errors come from nginx as HTML, so there is no JSON message.
   if (!body.error && (response.status === 502 || response.status === 503)) throw new Error('Muse server is not reachable right now. Is it running?')
   if (!body.error && response.status === 504) throw new Error('Muse took too long to answer (the AI models may be slow or out of quota). Please try again.')
-  throw new Error(body.error || fallback)
+  throw Object.assign(new Error(body.error || fallback), { code: body.code })
 }
 
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -226,7 +226,8 @@ export const api = {
   searchNotes: (query: string) => request<Note[]>(`/notes/search?q=${encodeURIComponent(query)}`),
   getNote: (id: string) => activeVaultUser() ? secureNote(id).then(value => value.note) : request<Note>(`/notes/${id}`),
   createNote: (data: NoteInput) => activeVaultUser() ? createSecureNote(data) : request<Note>('/notes', { method: 'POST', body: JSON.stringify(data) }),
-  updateNote: (id: string, data: NoteInput) => activeVaultUser() ? updateSecureNote(id, data) : request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  /** `base` is the content this edit started from; the server answers 'edit_conflict' if the note has changed since. */
+  updateNote: (id: string, data: NoteInput, base?: string) => activeVaultUser() ? updateSecureNote(id, data) : request<Note>(`/notes/${id}`, { method: 'PUT', body: JSON.stringify({ ...data, base_content: base }) }),
   organizeNote: (id: string) => activeVaultUser() ? Promise.reject(new Error('Use the Secure Vault AI actions for encrypted notes.')) : request<AiJob>(`/notes/${id}/organize`, { method: 'POST' }),
   deleteNote: async (id: string) => { if (activeVaultUser()) { const { note, record } = await secureNote(id); await persistSecureNote({ ...note, deleted_at: new Date().toISOString() }, (record.revision || 1) + 1); return } return request<void>(`/notes/${id}`, { method: 'DELETE' }) },
   restoreNote: async (id: string) => { if (activeVaultUser()) { const { note, record } = await secureNote(id); return persistSecureNote({ ...note, deleted_at: null }, (record.revision || 1) + 1) } return request<Note>(`/notes/${id}/restore`, { method: 'POST' }) },
@@ -435,14 +436,12 @@ export const api = {
   // Tasks
   analyticsActivity: (days: number) => request<Activity>(`/analytics/activity?days=${days}`),
   listTasks: (dueDate?: string) => request<Task[]>(`/tasks${dueDate ? `?due_date=${dueDate}` : ''}`),
-  createTask: (data: { text: string; due_date?: string | null; due_time?: string | null; priority?: string; note_id?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null }) => request<Task>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
+  createTask: (data: { text: string; due_date?: string | null; due_time?: string | null; priority?: string; note_id?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null; reminder_ring?: boolean }) => request<Task>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
   updateTask: (id: string, data: Partial<Task>) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteTask: (id: string) => request<void>(`/tasks/${id}`, { method: 'DELETE' }),
 
-  // Reminders on the phone (ntfy)
-  phoneNotifications: () => request<PhoneNotificationSettings>('/notifications'),
-  savePhoneNotifications: (data: Omit<PhoneNotificationSettings, 'topic'>) => request<PhoneNotificationSettings>('/notifications', { method: 'PUT', body: JSON.stringify(data) }),
-  testPhoneNotification: () => request<{ ok: boolean }>('/notifications/test', { method: 'POST' }),
+  // Muse for Android
+  phone: () => request<{ name: string; seenAt: string; instant: boolean } | null>('/phone'),
 
   // Schedule & Task Detection
   detectSchedule: (noteId?: string, raw?: { title: string; content: string }) => request<DetectionResult>(noteId ? `/notes/${noteId}/detect` : '/notes/detect', { method: 'POST', body: JSON.stringify({ ...raw, ...(chatModel() ? { model: chatModel() } : {}) }) }),
@@ -548,7 +547,6 @@ export const api = {
   deleteTemplate: (id: string) => request<void>(`/templates/${id}`, { method: 'DELETE' }),
 }
 
-export type PhoneNotificationSettings = { enabled: boolean; server: string; topic: string | null; hideText: boolean }
 export type AiCapability = 'chat' | 'embedding' | 'tts' | 'stt'
 export type AiCatalogModel = { ref: string; providerId: string; providerName: string; kind: string; model: string; label: string; capabilities: AiCapability[]; description?: string }
 export type AiProvider = {

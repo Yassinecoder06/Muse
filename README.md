@@ -45,7 +45,7 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
 ### Tasks, calendar & reminders
 - **Tasks** with due dates, times, priorities and links to notes; **calendar** with month view and natural-language quick add ("Gym tomorrow at 20h").
 - **Schedule detector**: finds dates, appointments and to-dos in a note and adds them in one click.
-- **Reminders with Bip alarms**: ring at the due time, N minutes before, or at an exact time. For tasks and calendar events. On the web: an animated Bip alert with a live countdown, alarm sound and browser notification. On your phone: a push through the free [ntfy](https://ntfy.sh) app, even when Muse is closed and whichever AI set the reminder.
+- **Reminders with Bip alarms**: ring at the due time, N minutes before, or at an exact time. For tasks and calendar events. On the web: an animated Bip alert with a live countdown, alarm sound and browser notification. On your phone: alarms and notifications from [Muse for Android](#muse-for-android), even when Muse is closed and whichever AI set the reminder.
 
 ### Bring your own AI
 - **Any local model or API**: paste the address of your own server (llama.cpp, Unsloth, LM Studio, vLLM, Ollama, …) or use keys for Google Gemini, OpenAI, Anthropic (Claude), Ollama Cloud and any OpenAI- or Anthropic-compatible API (Groq, Mistral, DeepSeek, OpenRouter, …). Keys are encrypted in Supabase Vault.
@@ -338,13 +338,19 @@ Open **Settings → AI providers**:
 
 Leaving the chat model empty uses Gemini if you added its key; without an embedding model, search matches keywords instead of meaning. If your chosen chat models all fail and a Gemini key is saved, Muse falls back to Gemini; remove that key to stay fully local. Changing the embedding model rebuilds your search index in the background; each embedding model has its own Qdrant collection, so switching back is safe. When Muse runs in Docker, `localhost` in an address means the machine running Docker, so the model server must listen on `0.0.0.0` (llama.cpp: `--host 0.0.0.0`; Ollama: `OLLAMA_HOST=0.0.0.0`), not only on `127.0.0.1`. Base URLs may point to private network addresses (for local and LAN models), but never to Muse's own internal services.
 
-### Reminders on your phone
+### Muse for Android
 
-1. In **Settings → General → Phone notifications**, turn on **Send reminders to my phone**.
-2. Install the ntfy app (Android or iPhone), subscribe to the private topic Muse shows, and press **Send test**.
-3. Tell any connected AI, or Bip, "meeting tomorrow at 8, remind me an hour before".
+The app rings by itself, like a clock: also offline, and also when the server is down. Open **Settings → General → Phone notifications** on your phone, download **Muse for Android** (your server offers `downloads/muse.apk`; get it from the [latest release](https://github.com/Yassinecoder06/Muse/releases/latest/download/muse.apk) or build it), sign in with your passphrase and follow the checklist. There is no iPhone app yet.
 
-Muse sends the notification itself, so it must be running at that moment. The reminder text passes through the ntfy server; turn on **Hide reminder text** or use your own ntfy server to avoid that. Opening Muse once also saves your timezone for MCP clients (change it in **Settings → Connected apps**).
+| On the phone | On the web |
+| --- | --- |
+| Alarms and reminders, offline | AI providers, Bip and chats |
+| Add and finish tasks, events, alarms, notes | Research, templates, photo notes |
+| The month calendar | Note graph and insights |
+| Search and edit notes, offline | Secure Vault, connected AI apps |
+| Save text shared from another app | |
+
+Ask ChatGPT, Claude or Gemini to "ring me at 7" and the alarm appears in the app: within seconds, because the app keeps its own connection to your server open (a small silent notification, which you can hide), or within 15 minutes if that connection is down. Opening Muse once on the web also saves your timezone for MCP clients (change it in **Settings → Connected apps**). Building the app is described in [`mobile/README.md`](mobile/README.md).
 
 ### Secure Vault, passkeys, and recovery keys
 

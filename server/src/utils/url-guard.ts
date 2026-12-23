@@ -42,7 +42,7 @@ export async function assertSafeExternalUrl(rawUrl: string): Promise<URL> {
   return parsed;
 }
 
-// Addresses the owner types in Settings (AI servers, ntfy). Private addresses
+// Addresses the owner types in Settings (AI servers). Private addresses
 // are allowed on purpose (llama.cpp, LM Studio, vLLM or Ollama on the LAN), but
 // Muse's own internal services must not become reachable through this.
 const INTERNAL_HOSTS = new Set(['db', 'postgres', 'kong', 'rest', 'auth', 'realtime', 'storage', 'meta', 'studio', 'qdrant', 'server', 'nginx', 'supabase', 'mailer-templates', 'migrate']);
