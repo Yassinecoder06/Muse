@@ -25,8 +25,8 @@ shows every coming time.
 **How it works**
 - A `repeat` text column on tasks and events, holding a small part of the calendar standard, such as
   `FREQ=WEEKLY;BYDAY=MO,TU`. Also `snoozed_until`, and `last_done` for tasks.
-- One rule, "the next time after X", exists in TypeScript for server and web and in Dart for the
-  phone. Both are tested against the same file of examples.
+- One rule, "the next time after X", exists in TypeScript on the server, which gives the web ready
+  dates, and in Dart for the phone. Both are tested against the same file of examples.
 - Finishing names the day it is for, so sending it twice from an offline phone moves it only once.
 - The phone sets up to 14 coming times per item, within its limit of 200 alarms, and tops them up
   every 15 minutes, also when the server is off.

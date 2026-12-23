@@ -12,8 +12,7 @@
 - Timed items first, then items without a time, then late ones. Six lines, then "+2 more".
 - Nothing today and nothing late: no notification.
 - Tapping it opens Today. On the lock screen it follows the phone's own privacy setting.
-- It adds a line when something is wrong: "Last backup was 3 days ago", or "Muse has not been reached
-  since Monday". These show even on an empty day.
+- It adds a line when "Muse has not been reached since Monday". It shows even on an empty day.
 
 **How it works:** the phone writes it from what it already holds, so it needs no AI and no connection.
 After every sync or change it sets the next 7 mornings again, including repeating items.

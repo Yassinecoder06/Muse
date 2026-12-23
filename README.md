@@ -45,6 +45,7 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
 ### Tasks, calendar & reminders
 - **Tasks** with due dates, times, priorities and links to notes; **calendar** with month view and natural-language quick add ("Gym tomorrow at 20h").
 - **Schedule detector**: finds dates, appointments and to-dos in a note and adds them in one click.
+- **Repeating** tasks and events: every day, on weekdays, on chosen days, monthly or yearly, with an optional last day. Ticking a repeating task finishes that day only.
 - **Reminders with Bip alarms**: ring at the due time, N minutes before, or at an exact time. For tasks and calendar events. On the web: an animated Bip alert with a live countdown, alarm sound and browser notification. On your phone: alarms and notifications from [Muse for Android](#muse-for-android), even when Muse is closed and whichever AI set the reminder.
 
 ### Bring your own AI
@@ -109,8 +110,9 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
    ```
 
    This starts Postgres, GoTrue Auth, PostgREST, Qdrant, the Express/AI
-   worker, and the Nginx gateway (which also bundles the React client and
-   proxies `/auth/v1` and `/rest/v1` directly; there is no Kong). Nginx is
+   worker, and the Nginx gateway (which also bundles the React client). The
+   database API is only on Nginx's inner port 8000, for the Express server;
+   it is never served to browsers. Nginx is
    available at `http://localhost:8080` and Qdrant at `http://localhost:6333`,
    both bound to loopback only. The one-shot `migrate` service applies the
    database schema before the API starts. The Cloudflare connectors are
@@ -133,6 +135,10 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
    npm install
    npm run dev
    ```
+
+   Express then runs outside Docker and needs the database API: add
+   `127.0.0.1:8000:8000` to the `ports` of the `nginx` service in a local
+   `docker-compose.override.yml`. Keep it on `127.0.0.1`.
 
    Open `http://localhost:5174` for the Vite client; Express runs on
    `http://localhost:3002`. The Docker Nginx gateway at
@@ -175,8 +181,7 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
 - Set `DATA_ENCRYPTION_KEY` to 64 hex characters (32 random bytes) — see "Encryption at rest" below. **Back it up; it cannot be recovered.**
 - Never put `POSTGRES_PASSWORD`, `JWT_SECRET`, `SERVICE_ROLE_KEY`, SMTP,
   or Ollama credentials in a `VITE_*` variable. Vite embeds those variables in
-  browser JavaScript at build time. The Nginx image receives only
-  `VITE_SUPABASE_ANON_KEY`, which is intentionally public.
+  browser JavaScript at build time. No database key is sent to the browser.
 - For remote AI apps, set `MCP_PUBLIC_URL` (the public MCP hostname) and
   `CLOUDFLARE_TUNNEL_TOKEN`. Both are optional; without them muse-mcp is simply
   not reachable from outside.
@@ -224,7 +229,7 @@ the old and new addresses.
    `VITE_*` variable or commit it.
 
    ```dotenv
-   DISABLE_SIGNUP=false
+   DISABLE_SIGNUP=true
    ENABLE_EMAIL_AUTOCONFIRM=false
    SMTP_ADMIN_EMAIL=notifications@updates.example.com
    SMTP_HOST=smtp.example.com
@@ -344,7 +349,7 @@ The app rings by itself, like a clock: also offline, and also when the server is
 
 | On the phone | On the web |
 | --- | --- |
-| Alarms and reminders, offline | AI providers, Bip and chats |
+| Alarms and reminders, offline, also repeating; a morning summary of your day | AI providers, Bip and chats |
 | Add and finish tasks, events, alarms, notes | Research, templates, photo notes |
 | The month calendar | Note graph and insights |
 | Search and edit notes, offline | Secure Vault, connected AI apps |
@@ -409,7 +414,7 @@ Optional AI tuning variables in `.env` (used when no choice is saved in Settings
 | Area | Endpoints |
 | --- | --- |
 | Notes | `GET /api/notes`, `GET /api/notes/:id`, `POST /api/notes`, `PUT /api/notes/:id`, `DELETE /api/notes/:id` (soft), `DELETE /api/notes/:id/permanent`, bulk/restore/trash helpers |
-| Calendar | `GET /api/calendar/events`, `POST /api/calendar/events`, `PUT /api/calendar/events/:id`, `DELETE /api/calendar/events/:id`, `POST /api/calendar/natural` |
+| Calendar | `GET /api/calendar/events`, `POST /api/calendar/events`, `PUT /api/calendar/events/:id`, `DELETE /api/calendar/events/:id`, `POST /api/calendar/events/quick-add` |
 | Tasks | `GET /api/tasks`, `POST /api/tasks`, `PUT /api/tasks/:id`, `DELETE /api/tasks/:id`, `PATCH /api/tasks/:id` |
 | Detection | `POST /api/detection/schedule` (extracts events and tasks from note text), `POST /api/detection/apply` |
 | AI jobs | `POST /api/ai/jobs` (`summary`, `tasks`, `title`, `tags`, `rewrite` + `mode`, `research` + `topic`/`depth`/optional `documentIds`; optional `model` override), `GET /api/ai/jobs/:id`, `GET /api/ai/jobs/:id/artifacts`, `GET /api/models`, `GET /api/ai/usage` |
@@ -442,7 +447,7 @@ the tunnel points at Nginx's second listener (`nginx:8081`, configured in
 
 ```text
 AI app -> https://muse-mcp.example.com -> Cloudflare Tunnel -> nginx:8081 -> Express (/mcp, /oauth, /approve)
-Browser -> http://localhost:8080 (loopback only) -> nginx:80 -> Express /api, GoTrue /auth/v1, PostgREST /rest/v1
+Browser -> http://localhost:8080 (loopback only) -> nginx:80 -> Express /api
 ```
 
 1. Create a named tunnel and route your hostname to it (with `cloudflared`

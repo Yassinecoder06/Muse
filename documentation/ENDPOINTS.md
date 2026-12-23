@@ -92,22 +92,25 @@ most 50 characters. `Note` includes `tags` and `tasks` arrays. Specialized notes
 
 | Method | Path | Request | Response |
 | --- | --- | --- | --- |
-| GET | `/api/calendar/events` | `?start=&end=` | `CalendarEvent[]` |
-| POST | `/api/calendar/events` | `{ title, start_time, end_time?, all_day?, note_id?, reminder_minutes_before?, reminder_at?, reminder_ring? }` | 201 `CalendarEvent` |
+| GET | `/api/calendar/events` | `?from=&to=` | `CalendarEvent[]`; with a range, a repeating event is one row per time it happens, all with the same `id` |
+| POST | `/api/calendar/events` | `{ title, start_time, end_time?, all_day?, note_id?, reminder_minutes_before?, reminder_at?, reminder_ring?, repeat? }` | 201 `CalendarEvent` |
 | PUT | `/api/calendar/events/:id` | Partial event object | `CalendarEvent` |
 | DELETE | `/api/calendar/events/:id` | — | 204 |
 | GET | `/api/phone` | — | `{ name, seenAt, instant }` or `null` |
 | GET | `/api/phone/events` | — | Event stream, open while the app listens; `data: sync` when a reminder changed |
 | POST | `/api/phone/sync` | `{ name }`, after every sync of the Android app | `{ ok }` |
 | DELETE | `/api/phone` | — | 204 |
-| POST | `/api/calendar/natural` | `{ text, note_id? }` | 201 parsed `CalendarEvent` |
+| POST | `/api/calendar/events/quick-add` | `{ text, note_id? }` | 201 parsed `CalendarEvent` |
 | GET | `/api/tasks` | `?completed=&note_id=` | `Task[]` |
-| POST | `/api/tasks` | `{ text, note_id?, due_date?, priority? }` | 201 `Task` |
-| PUT | `/api/tasks/:id` | `{ text?, completed?, due_date?, priority? }` | `Task` |
+| POST | `/api/tasks` | `{ text, note_id?, due_date?, due_time?, priority?, reminder_minutes_before?, reminder_at?, reminder_ring?, repeat? }` | 201 `Task` |
+| PATCH | `/api/tasks/:id` | Partial task; also `done_for` (the day of a repeating task that was finished) and `snoozed_until` | `Task` |
 | DELETE | `/api/tasks/:id` | — | 204 |
-| PATCH | `/api/tasks/:id` | `{ completed: boolean }` | `Task` |
-| POST | `/api/detection/schedule` | `{ noteId, title, content }` | `{ events: DetectedEvent[], tasks: DetectedTask[] }` |
-| POST | `/api/detection/apply` | `{ events: DetectedEvent[], tasks: DetectedTask[] }` | `{ addedEvents: number, addedTasks: number }` |
+| POST | `/api/notes/:id/detect` | `{ noteId, title, content }` | `{ events: DetectedEvent[], tasks: DetectedTask[] }` |
+| POST | `/api/notes/:id/apply-detections` | `{ events: DetectedEvent[], tasks: DetectedTask[] }` | `{ addedEvents: number, addedTasks: number }` |
+
+`repeat` is a rule in the calendar standard's words: `FREQ=DAILY`, `FREQ=WEEKLY;BYDAY=MO,WE`,
+`FREQ=MONTHLY;BYMONTHDAY=1` or `FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=1`, each with an optional
+`;UNTIL=20270301`. `null` stops the repeating.
 
 ### AI jobs and chat
 
@@ -216,27 +219,11 @@ job, report, embedding, or prompt/result database row; decrypted request data
 exists only during the HTTP request. The client displays progress immediately
 and applies a returned patch only after user acceptance for specialized notes.
 
-## Supabase Auth through Kong
+## Database API
 
-The browser uses the Supabase client against `${PUBLIC_URL}/auth/v1`. These
-routes are provided by GoTrue through Kong, not Express.
-
-| Operation | Client call | Result |
-| --- | --- | --- |
-| Sign up | `supabase.auth.signUp({ email, password, options: { data } })` | Sends an SMTP confirmation email; sign-in requires confirmation |
-| Sign in | `supabase.auth.signInWithPassword({ email, password })` | Returns a session/access token |
-| Forgot password | `supabase.auth.resetPasswordForEmail(email, { redirectTo })` | Sends a recovery email without disclosing whether an account exists |
-| Complete recovery | `supabase.auth.updateUser({ password })` | Updates the password from the recovery session opened by the emailed link |
-| Update name | `supabase.auth.updateUser({ data: { full_name } })` | Updates user metadata immediately |
-| Change email | `supabase.auth.updateUser({ email })` | Sends confirmation to current and new addresses |
-| Change password | `supabase.auth.updateUser({ password })` | Updates password and sends a security notification |
-| Sign out | `supabase.auth.signOut()` | Clears the current session |
-
-GoTrue uses the provider-neutral `SMTP_*` variables from the root `.env`.
-`DISABLE_SIGNUP` controls registration and `ENABLE_EMAIL_AUTOCONFIRM` controls
-whether signup requires email confirmation. Signup and account-change templates live in `supabase/templates` and
-are served privately by `mailer-templates`. Recipients should check Spam or
-Junk if a message does not arrive.
+PostgREST and GoTrue answer only on Nginx's inner port 8000, for the Express server. `/rest/v1` and
+`/auth/v1` are not served to browsers, and the database gives the public (`anon`) and `authenticated`
+roles no access (migration 029).
 
 ## Data, migrations, and persistence
 

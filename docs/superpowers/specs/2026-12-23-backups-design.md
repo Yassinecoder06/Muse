@@ -1,5 +1,7 @@
 # Automatic backups
 
+**Status:** postponed on 2026-12-24. Nothing of this is built.
+
 **Why:** the only backups are made by hand, on the same disk as Muse. Note text is encrypted, so a
 database copy without its key cannot be read either.
 
