@@ -2,12 +2,14 @@ import type { Request, Response, NextFunction } from 'express'
 import { chronoReference, offsetMinutes, requestTimezone } from '../utils/timezone.js'
 import { z } from 'zod'
 import * as chrono from 'chrono-node'
-import { supabase } from '../supabase/client.js'
+import { existingRow, supabase } from '../supabase/client.js'
 import { settings } from '../services/settings.repository.js'
 import { complete } from '../services/ai.service.js'
 import { normalizeTimePhrases } from './detection.controller.js'
 
 const eventSchema = z.object({
+  // Chosen by the phone, so sending the same creation twice makes one item.
+  id: z.string().uuid().optional(),
   title: z.string().trim().min(1, 'Title is required'),
   description: z.string().optional().default(''),
   start_time: z.string().datetime({ offset: true }),
@@ -65,6 +67,7 @@ export async function createEvent(req: Request, res: Response, next: NextFunctio
     const { data, error } = await supabase
       .from('events')
       .insert({
+        id: body.id,
         user_id: req.userId!,
         title: body.title,
         description: body.description,
@@ -79,6 +82,7 @@ export async function createEvent(req: Request, res: Response, next: NextFunctio
       .select()
       .single()
 
+    if (error?.code === '23505' && body.id) return res.json(await existingRow('events', body.id, req.userId!))
     if (error) throw error
     res.status(201).json(data)
   } catch (error) {
@@ -193,7 +197,7 @@ extract the event details and reply strictly with valid JSON (no markdown):
 export async function updateEvent(req: Request, res: Response, next: NextFunction) {
   try {
     const id = z.string().uuid().parse(req.params.id)
-    const body = eventSchema.partial().parse(req.body)
+    const body = eventSchema.omit({ id: true }).partial().parse(req.body)
 
     const { data: current, error: currentError } = await supabase
       .from('events')

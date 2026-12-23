@@ -74,9 +74,27 @@ async function sendDueReminders() {
   }))
 }
 
+// Tells the phone that a reminder changed. The message has no content: the app
+// answers it by syncing. Muse only asks for this on reminder changes, because
+// ntfy.sh allows a few hundred messages a day.
+export async function pingPhones() {
+  const { data, error } = await supabase.from('phones').update({ ping_at: null }).not('ping_at', 'is', null).not('push_endpoint', 'is', null).select('user_id, push_endpoint')
+  if (error) throw error
+  await Promise.all((data || []).map(async phone => {
+    const status = await fetch(reachableUrl(phone.push_endpoint), { method: 'POST', headers: { TTL: '86400' }, body: 'sync', redirect: 'error', signal: AbortSignal.timeout(10_000) })
+      .then(response => response.status, () => 0)
+    if (status >= 200 && status < 300) return
+    // 404/410: the phone dropped this address and will send a new one. Anything else: try again.
+    const patch = status === 404 || status === 410 ? { push_endpoint: null } : { ping_at: new Date().toISOString() }
+    console.warn(`[phone] Ping failed (${status || 'unreachable'})`)
+    await supabase.from('phones').update(patch).eq('user_id', phone.user_id)
+  }))
+}
+
 export function startReminderWorker() {
   const tick = async () => {
     try { await sendDueReminders() } catch (error) { console.error('[reminders] Check failed', error) }
+    try { await pingPhones() } catch (error) { console.error('[phone] Ping check failed', error) }
     setTimeout(tick, TICK_MS)
   }
   void tick()

@@ -8,6 +8,8 @@ supabase/.temp
 server/uploads/
 docker/pgsodium_root*.key
 backup/
+# The built Android app, served to phones by nginx
+downloads/
 /music*/
 # Local helper scripts (build/install on phone, diagnostics, tests)
 scripts/*

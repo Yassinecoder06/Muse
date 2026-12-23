@@ -38,7 +38,8 @@ export const notes = {
   async create(userId: string, input: NoteInput, kind: NoteKind = 'note') {
     const noteKind = input.kind || kind || 'note'
     const { tags = [], kind: _k, ...data } = input
-    const { data: note, error } = await supabase.from('notes').insert({ ...data, kind: noteKind, user_id: userId, title: encryptIfPresent(userId, data.title || ''), content: encryptIfPresent(userId, data.content || ''), favorite: data.favorite || false, archived: data.archived || false }).select().single()
+    const { data: note, error } = await supabase.from('notes').insert({ ...data, id: input.id, kind: noteKind, user_id: userId, title: encryptIfPresent(userId, data.title || ''), content: encryptIfPresent(userId, data.content || ''), favorite: data.favorite || false, archived: data.archived || false }).select().single()
+    if (error?.code === '23505' && input.id) return this.get(userId, input.id) // the phone sent the same creation twice
     if (error) throw error
     await tagsFor(userId, note.id, tags)
     return this.get(userId, note.id)

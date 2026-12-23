@@ -13,6 +13,7 @@ import * as templates from '../controllers/templates.controller.js'
 import * as providers from '../controllers/ai-providers.controller.js'
 import * as ownerAuth from '../controllers/owner.controller.js'
 import * as notifications from '../controllers/notifications.controller.js'
+import * as phone from '../controllers/phone.controller.js'
 import * as analytics from '../controllers/analytics.controller.js'
 import { requireAuth } from '../middleware/auth.js'
 import { apiLimiter, loginLimiter } from '../middleware/rate-limit.js'
@@ -78,6 +79,7 @@ router.delete('/tasks/:id', tasks.deleteTask)
 // Reminders on the phone
 router.get('/notifications', notifications.getNotifications).put('/notifications', notifications.saveNotifications)
 router.post('/notifications/test', notifications.testNotification)
+router.get('/phone', phone.getPhone).post('/phone/sync', phone.syncPhone).delete('/phone', phone.removePhone)
 
 // Smart note schedule & task detection
 router.post('/notes/:id/detect', detection.detectFromNote)

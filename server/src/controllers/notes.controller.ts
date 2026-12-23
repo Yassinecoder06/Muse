@@ -21,6 +21,9 @@ const noteSchema = z.object({
     syncWithCalendar: z.boolean().optional()
   }).passthrough().optional()
 })
+// Set by the phone and the web editor: the text an edit started from. If the
+// note no longer says that, someone else changed it and neither side may win silently.
+const noteUpdateSchema = noteSchema.extend({ base_content: z.string().max(200000).optional() })
 const id = (value: unknown) => z.string().uuid().parse(value)
 const noteIds = (value: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1).max(100) }).parse(value).ids
 const user = (req: Request) => req.userId!
@@ -43,8 +46,20 @@ export async function searchNotes(req: Request, res: Response, next: NextFunctio
   } catch (error) { next(error) }
 }
 export async function getNote(req: Request, res: Response, next: NextFunction) { try { res.json(await notes.get(user(req), id(req.params.id))) } catch (error) { next(error) } }
-export async function createNote(req: Request, res: Response, next: NextFunction) { try { res.status(201).json(await notes.create(user(req), noteSchema.parse(req.body))) } catch (error) { next(error) } }
-export async function updateNote(req: Request, res: Response, next: NextFunction) { try { res.json(await notes.update(user(req), id(req.params.id), noteSchema.parse(req.body))) } catch (error) { next(error) } }
+export async function createNote(req: Request, res: Response, next: NextFunction) { try { res.status(201).json(await notes.create(user(req), noteSchema.extend({ id: z.string().uuid().optional() }).parse(req.body))) } catch (error) { next(error) } }
+export const isEditConflict = (current: string, base: string | undefined, next: string | undefined) =>
+  base !== undefined && next !== undefined && current !== base && current !== next
+export async function updateNote(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { base_content, ...input } = noteUpdateSchema.parse(req.body)
+    const noteId = id(req.params.id)
+    if (base_content !== undefined) {
+      const current = await notes.get(user(req), noteId)
+      if (isEditConflict(current.content, base_content, input.content)) return res.status(409).json({ error: 'This note was changed somewhere else.', code: 'edit_conflict', note: current })
+    }
+    res.json(await notes.update(user(req), noteId, input))
+  } catch (error) { next(error) }
+}
 export async function organizeNote(req: Request, res: Response, next: NextFunction) { try { const job = await jobs.enqueue(user(req), id(req.params.id), 'organize'); res.status(202).json(job) } catch (error) { next(error) } }
 export async function deleteNote(req: Request, res: Response, next: NextFunction) { try { await notes.trash(user(req), id(req.params.id)); res.status(204).end() } catch (error) { next(error) } }
 export async function bulkTrashNotes(req: Request, res: Response, next: NextFunction) { try { const selectIds = noteIds(req.body); await notes.trashMany(user(req), selectIds); res.status(204).end() } catch (error) { next(error) } }
