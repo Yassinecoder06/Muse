@@ -12,7 +12,9 @@ const taskSchema = z.object({
   note_id: z.string().uuid().optional().nullable(),
   // Either "N minutes before the due time" or an exact moment; null clears.
   reminder_minutes_before: z.number().int().min(0).max(43200).optional().nullable(),
-  reminder_at: z.string().datetime({ offset: true }).optional().nullable()
+  reminder_at: z.string().datetime({ offset: true }).optional().nullable(),
+  // Ring the phone until dismissed, instead of one notification.
+  reminder_ring: z.boolean().optional()
 })
 
 type TaskRow = { due_date: string | null; due_time: string | null; reminder_minutes_before: number | null; reminder_at: string | null }
@@ -78,6 +80,7 @@ export async function createTask(req: Request, res: Response, next: NextFunction
         due_date: body.due_date || null,
         due_time: body.due_time || null,
         priority: body.priority,
+        reminder_ring: body.reminder_ring,
         ...resolveReminder(body, null, requestTimezone(req))
       })
       .select()

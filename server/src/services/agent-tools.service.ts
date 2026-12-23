@@ -46,6 +46,8 @@ export interface ToolExecutionResult {
 }
 
 // Declarations in standard JSON schema format compatible with both Google GenAI & Ollama
+const RING_ARG = { type: 'BOOLEAN', description: 'true = ring the phone like an alarm until dismissed (the user says alarm, ring or wake me). Default: one notification. Needs a reminder time.' }
+
 export const agentToolDeclarations = [
   {
     name: 'create_note',
@@ -156,6 +158,7 @@ export const agentToolDeclarations = [
         note_id: { type: 'STRING', description: 'Optional associated note UUID' },
         remind_minutes_before: { type: 'NUMBER', description: 'Alert this many minutes before the due time (0 = at the due time). Needs a due date.' },
         remind_at: { type: 'STRING', description: 'Exact alert time instead, e.g. "today at 7:45pm" or an ISO datetime' },
+        ring: RING_ARG
       },
       required: ['text']
     }
@@ -184,6 +187,7 @@ export const agentToolDeclarations = [
         due_time: { type: 'STRING', description: 'New due time, e.g. "15:00"' },
         remind_minutes_before: { type: 'NUMBER', description: 'Alert this many minutes before the due time (0 = at the due time). Needs a due date.' },
         remind_at: { type: 'STRING', description: 'Exact alert time instead, e.g. "today at 7:45pm" or an ISO datetime' },
+        ring: RING_ARG
       },
       required: ['id']
     }
@@ -207,7 +211,8 @@ export const agentToolDeclarations = [
         location: { type: 'STRING', description: 'Optional location or video call link' },
         description: { type: 'STRING', description: 'Optional description or agenda details' },
         remind_minutes_before: { type: 'NUMBER', description: 'Notify the user\'s phone this many minutes before the start, e.g. 60 for "an hour before" (0 = at the start)' },
-        remind_at: { type: 'STRING', description: 'Exact reminder time instead, e.g. "today at 7:45pm"' }
+        remind_at: { type: 'STRING', description: 'Exact reminder time instead, e.g. "today at 7:45pm"' },
+        ring: RING_ARG
       },
       required: ['title', 'start_time']
     }
@@ -225,7 +230,8 @@ export const agentToolDeclarations = [
         location: { type: 'STRING', description: 'New location or video call link' },
         description: { type: 'STRING', description: 'New description' },
         remind_minutes_before: { type: 'NUMBER', description: 'Notify the user\'s phone this many minutes before the start (0 = at the start, -1 = remove the reminder)' },
-        remind_at: { type: 'STRING', description: 'Exact reminder time instead, e.g. "today at 7:45pm"' }
+        remind_at: { type: 'STRING', description: 'Exact reminder time instead, e.g. "today at 7:45pm"' },
+        ring: RING_ARG
       },
       required: ['id']
     }
@@ -542,10 +548,10 @@ function reminderArgs(args: Record<string, any>, zone: string): { reminder_minut
 }
 
 // So the assistant doesn't promise a notification that will not come.
-async function reminderDelivery(userId: string, row: { reminder_at: string | null }) {
-  if (!row.reminder_at) return {}
+async function reminderDelivery(userId: string, row: { reminder_at: string | null; reminder_ring: boolean }) {
+  if (!row.reminder_at) return row.reminder_ring ? { reminder_delivery: 'No reminder time is set, so nothing will ring. Set remind_minutes_before or remind_at.' } : {}
   const on = (await getNotificationSettings(userId).catch(() => null))?.enabled
-  return { reminder_delivery: on ? 'Muse will notify the user\'s phone.' : 'Phone notifications are off, so this only rings while Muse is open. The user can turn them on in Muse → Settings → General.' }
+  return { reminder_delivery: on ? (row.reminder_ring ? 'Muse will ring the user\'s phone. It keeps ringing until dismissed only on Android with "Keep alerting" on in the ntfy app; an iPhone gets a normal notification.' : 'Muse will notify the user\'s phone.') : 'Phone notifications are off, so this only rings while Muse is open. The user can turn them on in Muse → Settings → General.' }
 }
 
 function confirmationRequest(
@@ -792,6 +798,7 @@ export async function executeAgentTool(
             due_time: dueTime,
             priority,
             note_id: noteId,
+            reminder_ring: args.ring === true,
             ...resolveReminder({ due_date: dueDate, due_time: dueTime, ...reminderArgs(args, zone) }, null, zone)
           })
           .select()
@@ -847,6 +854,8 @@ export async function executeAgentTool(
           if (!dueTime) throw new Error(`Could not understand the time "${args.due_time}". Nothing was changed.`)
           patch.due_time = dueTime
         }
+        if (args.remind_minutes_before < 0) patch.reminder_ring = false // reminder removed
+        else if (typeof args.ring === 'boolean') patch.reminder_ring = args.ring
         const reminder = reminderArgs(args, zone)
         if (Object.keys(reminder).length || patch.due_date !== undefined || patch.due_time !== undefined) {
           const { data: current } = await supabase.from('tasks').select('due_date, due_time, reminder_minutes_before, reminder_at').eq('id', id).eq('user_id', userId).maybeSingle()
@@ -908,6 +917,7 @@ export async function executeAgentTool(
             all_day: allDay,
             location,
             description,
+            reminder_ring: args.ring === true,
             ...resolveEventReminder({ start_time: startDate.toISOString(), ...reminderArgs(args, zone) }, null)
           })
           .select()
@@ -938,6 +948,8 @@ export async function executeAgentTool(
 
         const patch: Record<string, any> = {}
         for (const key of ['title', 'location', 'description']) if (typeof args[key] === 'string') patch[key] = args[key].trim()
+        if (args.remind_minutes_before < 0) patch.reminder_ring = false // reminder removed
+        else if (typeof args.ring === 'boolean') patch.reminder_ring = args.ring
         if (patch.title === '') throw new Error('The title cannot be empty.')
         const when = (key: 'start_time' | 'end_time', reference?: Date) => {
           const { date, isAllDay } = resolveDateTime(String(args[key]), zone, reference)

@@ -17,7 +17,9 @@ const eventSchema = z.object({
   note_id: z.string().uuid().optional().nullable(),
   // Either "N minutes before the start" or an exact moment; null clears.
   reminder_minutes_before: z.number().int().min(0).max(43200).optional().nullable(),
-  reminder_at: z.string().datetime({ offset: true }).optional().nullable()
+  reminder_at: z.string().datetime({ offset: true }).optional().nullable(),
+  // Ring the phone until dismissed, instead of one notification.
+  reminder_ring: z.boolean().optional()
 })
 
 type EventReminder = { start_time: string; reminder_minutes_before: number | null }
@@ -71,6 +73,7 @@ export async function createEvent(req: Request, res: Response, next: NextFunctio
         all_day: body.all_day,
         location: body.location,
         note_id: body.note_id || null,
+        reminder_ring: body.reminder_ring,
         ...resolveEventReminder(body, null)
       })
       .select()

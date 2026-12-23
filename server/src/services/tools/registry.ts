@@ -85,7 +85,8 @@ const taskItemSchema: JSONSchema = {
     due_date: { type: 'string', description: 'Due date, natural language or YYYY-MM-DD (e.g. "tomorrow")' },
     due_time: { type: 'string', description: 'Due time, e.g. "15:00" or "3pm"' },
     priority: { type: 'string', enum: ['low', 'medium', 'high'] },
-    remind_minutes_before: { type: 'number', description: 'Remind this many minutes before the due time' }
+    remind_minutes_before: { type: 'number', description: 'Remind this many minutes before the due time' },
+    ring: { type: 'boolean', description: 'true = ring the phone like an alarm until dismissed' }
   },
   required: ['text']
 }

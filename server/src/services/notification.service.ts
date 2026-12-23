@@ -9,7 +9,7 @@ import { reachableUrl } from '../utils/url-guard.js'
 export type NotificationSettings = { enabled: boolean; server: string; topic: string; hide_text: boolean }
 export type DueReminder = {
   kind: 'task' | 'event'; id: string; title: string; location: string | null; start_time: string | null
-  due_date: string | null; due_time: string | null; server: string; topic: string; hide_text: boolean
+  due_date: string | null; due_time: string | null; server: string; topic: string; hide_text: boolean; ring: boolean
 }
 
 const TICK_MS = 15_000
@@ -28,11 +28,12 @@ export async function saveNotificationSettings(userId: string, input: Omit<Notif
   return data
 }
 
-export async function sendPush(to: Pick<NotificationSettings, 'server' | 'topic'>, push: { title: string; message: string }) {
+export async function sendPush(to: Pick<NotificationSettings, 'server' | 'topic'>, push: { title: string; message: string }, ring = false) {
   const response = await fetch(reachableUrl(to.server), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ topic: to.topic, ...push, priority: 4, tags: ['alarm_clock'] }),
+    // 5 is the only priority the ntfy app can keep ringing for until dismissed.
+    body: JSON.stringify({ topic: to.topic, ...push, priority: ring ? 5 : 4, tags: ['alarm_clock'] }),
     redirect: 'error',
     signal: AbortSignal.timeout(10_000)
   })
@@ -63,7 +64,7 @@ async function sendDueReminders() {
   if (error) throw error
   await Promise.all(((data || []) as DueReminder[]).map(async item => {
     try {
-      await sendPush(item, reminderMessage(item))
+      await sendPush(item, reminderMessage(item), item.ring)
     } catch (sendError) {
       // Unclaim it, so the next tick tries again.
       console.warn(`[reminders] Notification failed, will retry: ${(sendError as Error).message}`)

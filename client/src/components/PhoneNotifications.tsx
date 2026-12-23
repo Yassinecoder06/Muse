@@ -48,6 +48,9 @@ export function PhoneNotifications() {
             <input className="setting-input" aria-label="ntfy server" value={server} onChange={event => setServer(event.target.value)}/>
             <button type="button" className="setting-toggle" disabled={busy || server.trim() === settings.server} onClick={() => void save({ server: server.trim() }, 'Server saved.')}>Save</button>
           </SettingsRow>
+          <SettingsRow label="Ring like an alarm" description="Android only: in the ntfy app's settings, turn on Keep alerting for highest priority. Then reminders set to ring don't stop until you dismiss them. On iPhone they arrive as normal notifications.">
+            <button type="button" className="setting-toggle" disabled={busy} onClick={() => void run(async () => { await api.testPhoneNotification(true); return 'Sent. Your phone should ring until you dismiss it.' })}>Test ring</button>
+          </SettingsRow>
           <SettingsRow label="Test" description="Sends a notification now.">
             <button type="button" className="setting-toggle" disabled={busy} onClick={() => void run(async () => { await api.testPhoneNotification(); return 'Sent. It should reach your phone in a few seconds.' })}>{busy && <Loader2 size={14} className="spin"/>} Send test</button>
           </SettingsRow>

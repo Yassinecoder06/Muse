@@ -3,7 +3,7 @@ import test from 'node:test'
 import { reminderMessage, sendPush, type DueReminder } from './notification.service.js'
 
 const now = new Date('2026-12-23T06:00:00Z')
-const base = { id: '1', location: null, start_time: null, due_date: null, due_time: null, server: 'https://ntfy.sh', topic: 'muse-x', hide_text: false }
+const base = { id: '1', location: null, start_time: null, due_date: null, due_time: null, server: 'https://ntfy.sh', topic: 'muse-x', hide_text: false, ring: false }
 const event = (start_time: string, extra: Partial<DueReminder> = {}): DueReminder => ({ ...base, kind: 'event', title: 'Meeting', start_time, ...extra })
 
 test('events say how far away they are', () => {
@@ -34,6 +34,8 @@ test('push posts JSON to the ntfy root and reports a refusal', async () => {
     assert.equal(calls[0].url, 'https://ntfy.sh')
     assert.equal(calls[0].body.topic, 'muse-x')
     assert.equal(calls[0].body.title, 'Réunion ⏰')
-    await assert.rejects(sendPush({ server: 'https://ntfy.sh', topic: 'muse-x' }, { title: 'a', message: 'b' }), /429/)
+    assert.equal(calls[0].body.priority, 4)
+    await assert.rejects(sendPush({ server: 'https://ntfy.sh', topic: 'muse-x' }, { title: 'a', message: 'b' }, true), /429/)
+    assert.equal(calls[1].body.priority, 5, 'a ringing reminder uses the top priority')
   } finally { globalThis.fetch = original }
 })

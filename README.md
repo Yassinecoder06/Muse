@@ -343,6 +343,7 @@ Leaving the chat model empty uses Gemini if you added its key; without an embedd
 1. In **Settings → General → Phone notifications**, turn on **Send reminders to my phone**.
 2. Install the ntfy app (Android or iPhone), subscribe to the private topic Muse shows, and press **Send test**.
 3. Tell any connected AI, or Bip, "meeting tomorrow at 8, remind me an hour before".
+4. To make the phone **ring until you dismiss it** (Android only), turn on **Keep alerting for highest priority** in the ntfy app's settings, then say "ring me an hour before" or tick **Ring phone until dismissed** on the reminder. To ring during Do Not Disturb, also let ntfy's **Max priority** notifications override it in Android's settings.
 
 Muse sends the notification itself, so it must be running at that moment. The reminder text passes through the ntfy server; turn on **Hide reminder text** or use your own ntfy server to avoid that. Opening Muse once also saves your timezone for MCP clients (change it in **Settings → Connected apps**).
 

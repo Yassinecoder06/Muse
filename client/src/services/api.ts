@@ -435,14 +435,14 @@ export const api = {
   // Tasks
   analyticsActivity: (days: number) => request<Activity>(`/analytics/activity?days=${days}`),
   listTasks: (dueDate?: string) => request<Task[]>(`/tasks${dueDate ? `?due_date=${dueDate}` : ''}`),
-  createTask: (data: { text: string; due_date?: string | null; due_time?: string | null; priority?: string; note_id?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null }) => request<Task>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
+  createTask: (data: { text: string; due_date?: string | null; due_time?: string | null; priority?: string; note_id?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null; reminder_ring?: boolean }) => request<Task>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
   updateTask: (id: string, data: Partial<Task>) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteTask: (id: string) => request<void>(`/tasks/${id}`, { method: 'DELETE' }),
 
   // Reminders on the phone (ntfy)
   phoneNotifications: () => request<PhoneNotificationSettings>('/notifications'),
   savePhoneNotifications: (data: Omit<PhoneNotificationSettings, 'topic'>) => request<PhoneNotificationSettings>('/notifications', { method: 'PUT', body: JSON.stringify(data) }),
-  testPhoneNotification: () => request<{ ok: boolean }>('/notifications/test', { method: 'POST' }),
+  testPhoneNotification: (ring = false) => request<{ ok: boolean }>('/notifications/test', { method: 'POST', body: JSON.stringify({ ring }) }),
 
   // Schedule & Task Detection
   detectSchedule: (noteId?: string, raw?: { title: string; content: string }) => request<DetectionResult>(noteId ? `/notes/${noteId}/detect` : '/notes/detect', { method: 'POST', body: JSON.stringify({ ...raw, ...(chatModel() ? { model: chatModel() } : {}) }) }),
