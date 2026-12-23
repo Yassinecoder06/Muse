@@ -1,0 +1,109 @@
+package app.muse.muse_mobile
+
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+/** What Flutter cannot do itself: lock-screen alarms, system settings pages, ringtones, sharing. */
+class MainActivity : FlutterActivity() {
+    private var shared: String? = null
+    private var picking: MethodChannel.Result? = null
+    private var channel: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) read(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        read(intent)
+        if (shared != null) channel?.invokeMethod("shared", null)
+    }
+
+    private fun read(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND) {
+            val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            shared = listOfNotNull(subject, intent.getStringExtra(Intent.EXTRA_TEXT)).joinToString("\n").ifBlank { null }
+        }
+        // Only a ringing alarm may appear over the lock screen; notes may not.
+        if (intent.action == "SELECT_NOTIFICATION" && intent.getStringExtra("payload")?.contains("\"ring\":true") == true) overLock(true)
+    }
+
+    private fun overLock(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(on)
+            setTurnScreenOn(on)
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "muse/phone").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "takeShared" -> { result.success(shared); shared = null }
+                    "alarmDone" -> {
+                        val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+                        overLock(false)
+                        if (locked) moveTaskToBack(true)
+                        result.success(null)
+                    }
+                    "xiaomi" -> result.success(listOf("xiaomi", "redmi", "poco").any { Build.MANUFACTURER.lowercase().contains(it) })
+                    "name" -> result.success(Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
+                    "fullScreenOn" -> result.success(Build.VERSION.SDK_INT < 34 || getSystemService(NotificationManager::class.java).canUseFullScreenIntent())
+                    "batteryOn" -> result.success(getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
+                    "openNotifications" -> result.success(open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)))
+                    "openFullScreen" -> result.success(Build.VERSION.SDK_INT >= 34 && open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, self())))
+                    "openBattery" -> result.success(open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self())))
+                    "openAutostart" -> result.success(open(Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"))) || details())
+                    "openXiaomiPermissions" -> result.success(
+                        open(Intent("miui.intent.action.APP_PERM_EDITOR").setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity").putExtra("extra_pkgname", packageName)) || details()
+                    )
+                    "openUrl" -> {
+                        val url = Uri.parse(call.arguments as String)
+                        result.success(url.scheme in listOf("https", "http") && open(Intent(Intent.ACTION_VIEW, url)))
+                    }
+                    "soundName" -> result.success(
+                        try { RingtoneManager.getRingtone(this@MainActivity, Uri.parse(call.arguments as String))?.getTitle(this@MainActivity) } catch (e: Exception) { null }
+                    )
+                    "pickSound" -> {
+                        picking?.success(null)
+                        picking = result
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(
+                            Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, (call.arguments as String?)?.let(Uri::parse)), 1
+                        )
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    @Deprecated("FlutterActivity has no newer hook")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 1) return
+        @Suppress("DEPRECATION")
+        picking?.success(data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)?.toString())
+        picking = null
+    }
+
+    private fun self() = Uri.parse("package:$packageName")
+    private fun details() = open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self()))
+    private fun open(intent: Intent) = try { startActivity(intent); true } catch (e: Exception) { false }
+}
