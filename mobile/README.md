@@ -12,6 +12,12 @@ flutter build apk --release --target-platform android-arm64
 cp build/app/outputs/flutter-apk/app-release.apk ../downloads/muse.apk   # on the server
 ```
 
+Then publish the same file on GitHub, once the code is on `main`. Keep the name `muse.apk`: the "latest" link depends on it.
+
+```bash
+gh release create android-v1.0.4 ../downloads/muse.apk --target main --title "Muse for Android 1.0.4" --notes "What changed"
+```
+
 Raise `version` in `pubspec.yaml` for each release (`1.0.1+2`), or phones refuse the update.
 
 ## The signing key

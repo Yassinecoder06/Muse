@@ -4,8 +4,6 @@ import '../data/api.dart';
 import '../data/store.dart';
 import 'theme.dart';
 
-const defaultServer = 'https://muse.example.com';
-
 class SignInPage extends StatefulWidget {
   const SignInPage(this.store, {super.key, required this.onDone});
   final Store store;
@@ -15,7 +13,7 @@ class SignInPage extends StatefulWidget {
 }
 
 class _SignInPageState extends State<SignInPage> {
-  late final _server = TextEditingController(text: widget.store.api?.server ?? defaultServer);
+  late final _server = TextEditingController(text: widget.store.api?.server);
   final _pass = TextEditingController();
   bool _busy = false, _show = false;
   String? _error;
@@ -56,7 +54,7 @@ class _SignInPageState extends State<SignInPage> {
                 const SizedBox(height: 6),
                 Text('Your notes, calendar and alarms.\nSign in with the passphrase you use on the web.', style: TextStyle(fontSize: 16, height: 1.4, color: scheme.onSurfaceVariant)),
                 const SizedBox(height: 28),
-                TextField(controller: _server, keyboardType: TextInputType.url, autocorrect: false, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'Address of your Muse')),
+                TextField(controller: _server, keyboardType: TextInputType.url, autocorrect: false, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'Address of your Muse', hintText: 'https://muse.example.com')),
                 const SizedBox(height: 14),
                 TextField(
                   controller: _pass, obscureText: !_show, autocorrect: false, enableSuggestions: false, autofillHints: const [AutofillHints.password], onSubmitted: (_) => _go(),
@@ -255,7 +253,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ListTile(
                     leading: Icon(s.state == SyncState.signedOut || s.state == SyncState.offline ? Icons.cloud_off : Icons.cloud_done_outlined),
                     title: Text(switch (s.state) { SyncState.offline => 'Muse can’t be reached', SyncState.signedOut => 'Signed out by Muse', SyncState.syncing => 'Updating…', _ => 'Up to date' }),
-                    subtitle: Text([Uri.parse(s.api?.server ?? defaultServer).host, if (last != null) 'updated ${TimeOfDay.fromDateTime(last).format(context)}', if (s.waiting > 0) '${s.waiting} waiting to be sent'].join(' · ')),
+                    subtitle: Text([Uri.parse(s.api?.server ?? '').host, if (last != null) 'updated ${TimeOfDay.fromDateTime(last).format(context)}', if (s.waiting > 0) '${s.waiting} waiting to be sent'].join(' · ')),
                     trailing: s.state == SyncState.signedOut ? FilledButton.tonal(onPressed: () { Navigator.pop(context); widget.onSignIn(); }, child: const Text('Sign in')) : IconButton(tooltip: 'Update now', icon: const Icon(Icons.sync), onPressed: s.sync),
                   ),
                 ]),
@@ -263,7 +261,7 @@ class _SettingsPageState extends State<SettingsPage> {
               const SectionTitle('On the web'),
               Card(
                 clipBehavior: Clip.antiAlias,
-                child: ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Open Muse on the web'), subtitle: const Text('For research, the note graph, photo notes, chat, templates, and connecting ChatGPT, Claude or Gemini.'), onTap: () => Phone.call<bool>('openUrl', s.api?.server ?? defaultServer)),
+                child: ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Open Muse on the web'), subtitle: const Text('For research, the note graph, photo notes, chat, templates, and connecting ChatGPT, Claude or Gemini.'), onTap: () => Phone.call<bool>('openUrl', s.api?.server ?? '')),
               ),
               const SizedBox(height: 24),
               OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), foregroundColor: Theme.of(context).colorScheme.error), onPressed: _signOut, child: const Text('Sign out')),

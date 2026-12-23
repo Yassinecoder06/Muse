@@ -340,7 +340,7 @@ Leaving the chat model empty uses Gemini if you added its key; without an embedd
 
 ### Muse for Android
 
-The app rings by itself, like a clock: also offline, and also when the server is down. Open **Settings → General → Phone notifications** on your phone, download **Muse for Android**, sign in with your passphrase and follow the checklist. There is no iPhone app yet.
+The app rings by itself, like a clock: also offline, and also when the server is down. Open **Settings → General → Phone notifications** on your phone, download **Muse for Android** (your server offers `downloads/muse.apk`; get it from the [latest release](https://github.com/Yassinecoder06/Muse/releases/latest/download/muse.apk) or build it), sign in with your passphrase and follow the checklist. There is no iPhone app yet.
 
 | On the phone | On the web |
 | --- | --- |
