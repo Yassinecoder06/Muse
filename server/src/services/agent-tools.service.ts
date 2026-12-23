@@ -9,7 +9,7 @@ import { createConfirmationToken } from './agent-confirmation.service.js'
 import { chronoReference, localDateString, normalizeClock, offsetMinutes } from '../utils/timezone.js'
 import { resolveReminder } from '../controllers/tasks.controller.js'
 import { resolveEventReminder } from '../controllers/calendar.controller.js'
-import { getNotificationSettings, pingPhones } from './notification.service.js'
+import { getNotificationSettings, phoneConnected, pingPhones } from './notification.service.js'
 import { searchWeb } from './web-search.service.js'
 import { evaluateMath } from './calculator.service.js'
 import { executeInSandbox } from './sandbox.service.js'
@@ -551,14 +551,14 @@ function reminderArgs(args: Record<string, any>, zone: string): { reminder_minut
 async function reminderDelivery(userId: string, row: { reminder_at: string | null; reminder_ring: boolean }) {
   if (!row.reminder_at) return row.reminder_ring ? { reminder_delivery: 'No reminder time is set, so nothing will ring. Set remind_minutes_before or remind_at.' } : {}
   void pingPhones().catch(error => console.error('[phone] Ping failed', error)) // now, not at the next tick: the alarm may be a minute away
-  const { data: phone } = await supabase.from('phones').select('push_endpoint').eq('user_id', userId).gt('seen_at', new Date(Date.now() - 86_400_000).toISOString()).maybeSingle()
-  // Without instant updates the app only checks every 15 minutes.
-  if (phone && (phone.push_endpoint || new Date(row.reminder_at).getTime() > Date.now() + 16 * 60_000)) {
+  const { data: phone } = await supabase.from('phones').select('user_id').eq('user_id', userId).gt('seen_at', new Date(Date.now() - 86_400_000).toISOString()).maybeSingle()
+  // Without its connection the app only checks every 15 minutes.
+  if (phone && (phoneConnected(userId) || new Date(row.reminder_at).getTime() > Date.now() + 16 * 60_000)) {
     return { reminder_delivery: row.reminder_ring ? 'The Muse app will ring the user\'s phone until they stop it.' : 'The Muse app will notify the user\'s phone.' }
   }
-  const late = phone ? 'This is too soon for the Muse app, which checks every 15 minutes until "Instant updates" is on in its settings. ' : ''
+  const late = phone ? 'The Muse app is not connected right now and may only see this in 15 minutes, which is too late. Suggest opening the Muse app on the phone. ' : ''
   const on = (await getNotificationSettings(userId).catch(() => null))?.enabled
-  return { reminder_delivery: late + (on ? (row.reminder_ring ? 'Muse will ring the user\'s phone through the ntfy app. It keeps ringing until dismissed only on Android with "Keep alerting" on in ntfy; an iPhone gets a normal notification.' : 'Muse will notify the user\'s phone through the ntfy app.') : 'Phone notifications are off, so this only rings while Muse is open. The user can turn them on in Muse → Settings → General.') }
+  return { reminder_delivery: late + (on ? (row.reminder_ring ? 'Muse will ring the user\'s phone through the ntfy app. It keeps ringing until dismissed only on Android with "Keep alerting" on in ntfy; an iPhone gets a normal notification.' : 'Muse will notify the user\'s phone through the ntfy app.') : 'Phone notifications are off, so this only rings while Muse is open. The user can install Muse for Android from Muse → Settings → General.') }
 }
 
 function confirmationRequest(

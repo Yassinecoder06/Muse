@@ -62,6 +62,9 @@ class MainActivity : FlutterActivity() {
                     "name" -> result.success(Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
                     "fullScreenOn" -> result.success(Build.VERSION.SDK_INT < 34 || getSystemService(NotificationManager::class.java).canUseFullScreenIntent())
                     "batteryOn" -> result.success(getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
+                    "listen" -> { ListenService.start(this@MainActivity); result.success(null) }
+                    "stopListening" -> result.success(stopService(Intent(this@MainActivity, ListenService::class.java)))
+                    "connected" -> result.success(ListenService.connected)
                     "openNotifications" -> result.success(open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)))
                     "openFullScreen" -> result.success(Build.VERSION.SDK_INT >= 34 && open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, self())))
                     "openBattery" -> result.success(open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self())))

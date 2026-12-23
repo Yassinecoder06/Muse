@@ -178,7 +178,6 @@ class Store extends ChangeNotifier {
       if (schedule != null) {
         await api.send('POST', '/phone/sync', {
           'name': await db.get('name') ?? 'Android phone',
-          'pushEndpoint': await db.get('push'),
           'alarms': [for (final e in entries) if (onPhone.contains(e.id)) {'id': e.id, 'at': isoUtc(e.reminderAt!)}],
         });
       }

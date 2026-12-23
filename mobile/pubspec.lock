@@ -25,14 +25,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.2"
-  change_case:
-    dependency: transitive
-    description:
-      name: change_case
-      sha256: e41ef3df58521194ef8d7649928954805aeb08061917cf658322305e61568003
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.0"
   characters:
     dependency: transitive
     description:
@@ -113,14 +105,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.0.1"
-  fixnum:
-    dependency: transitive
-    description:
-      name: fixnum
-      sha256: b6dc7065e46c974bc7c5f143080a6764ec7a4be6da1285ececdc37be96de53be
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.1.1"
   flutter:
     dependency: "direct main"
     description: flutter
@@ -237,14 +221,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.20.2"
-  json_annotation:
-    dependency: transitive
-    description:
-      name: json_annotation
-      sha256: "2a743920d81b7910627f68ee2c9ac1fc0bfee32b9fc3403587d7c6791ca12f80"
-      url: "https://pub.dev"
-    source: hosted
-    version: "4.12.0"
   leak_tracker:
     dependency: transitive
     description:
@@ -325,14 +301,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.19.2"
-  native_toolchain_cmake:
-    dependency: transitive
-    description:
-      name: native_toolchain_cmake
-      sha256: b3501c56fa20328d57586317fdbbcfa2051a498175130ecd21c4a922de6a2c8d
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.3.3"
   path:
     dependency: "direct main"
     description:
@@ -381,46 +349,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.6.0"
-  screen_retriever:
-    dependency: transitive
-    description:
-      name: screen_retriever
-      sha256: ace919117a7520c13a50a6259e60c4a0d4cbe98809468792a91b5c5adada2aa6
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
-  screen_retriever_linux:
-    dependency: transitive
-    description:
-      name: screen_retriever_linux
-      sha256: "7b52006a5ceae1f3d5af7f77188c3290d6e7d8ded16d99809bea84967c65c257"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
-  screen_retriever_macos:
-    dependency: transitive
-    description:
-      name: screen_retriever_macos
-      sha256: a1489b99cce597c45a54b9aae1cd94c8d4705353b7e0bb2457a6e4de44e0ad8a
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
-  screen_retriever_platform_interface:
-    dependency: transitive
-    description:
-      name: screen_retriever_platform_interface
-      sha256: "94a5535277510a63184ca178ce12a1449bc0b38618879aa1c18bf57369c5064a"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
-  screen_retriever_windows:
-    dependency: transitive
-    description:
-      name: screen_retriever_windows
-      sha256: dafc6922b0bfbf1d48cf3ccbf519b4fff47bdcb820da1728ea6db675fecc9324
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
   sky_engine:
     dependency: transitive
     description: flutter
@@ -554,54 +482,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.0"
-  unifiedpush:
-    dependency: "direct main"
-    description:
-      name: unifiedpush
-      sha256: "2aba2120de8de89e7ffa44242172dce9adae9680d09fdb36fe128a2110e18164"
-      url: "https://pub.dev"
-    source: hosted
-    version: "6.2.1"
-  unifiedpush_android:
-    dependency: transitive
-    description:
-      name: unifiedpush_android
-      sha256: "16046225b30840aa2584aa695a684dfb6dccb85c96fd29c8024bd68640befeba"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.5.1"
-  unifiedpush_linux:
-    dependency: transitive
-    description:
-      name: unifiedpush_linux
-      sha256: c062d5eedd1cec70bcd33270cc4e01ae0ff6501f33d471167c06b34a968adfeb
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
-  unifiedpush_platform_interface:
-    dependency: transitive
-    description:
-      name: unifiedpush_platform_interface
-      sha256: fef734ee537098bf9b187c2c00cd1a57a12645ebe0322ee1465b8d74daffb405
-      url: "https://pub.dev"
-    source: hosted
-    version: "4.1.0"
-  unifiedpush_storage_interface:
-    dependency: transitive
-    description:
-      name: unifiedpush_storage_interface
-      sha256: b8d423a4695efc616aa21d8ab48fb5ef99d6288c68b56282b8faac1579ceabd9
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
-  uuid:
-    dependency: transitive
-    description:
-      name: uuid
-      sha256: "83dbef912bd344d484f1fabbde8e38e83c81b1a78d77f15d22017325e12ba013"
-      url: "https://pub.dev"
-    source: hosted
-    version: "4.7.0"
   vector_math:
     dependency: transitive
     description:
@@ -626,22 +506,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.1"
-  webcrypto:
-    dependency: transitive
-    description:
-      name: webcrypto
-      sha256: bdfa2b11696f2bac02834649d9e07d24a5154e527feec21ed1bdf81b31f982df
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.6.2"
-  webpush_encryption:
-    dependency: transitive
-    description:
-      name: webpush_encryption
-      sha256: "5b83272b91acda6ae515fcd980c94f06bf413702282497c5a68f5dfc64fed27f"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.1"
   webview_flutter:
     dependency: "direct main"
     description:
@@ -674,14 +538,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.26.2"
-  window_manager:
-    dependency: transitive
-    description:
-      name: window_manager
-      sha256: "05c231fd7b23d2380f14c5cc10b7b93d60d4fa4a2fb4e0f032de27e44b5560e9"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.5.2"
   workmanager:
     dependency: "direct main"
     description:

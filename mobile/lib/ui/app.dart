@@ -70,7 +70,7 @@ class _MuseAppState extends State<MuseApp> with WidgetsBindingObserver {
     await store.db.set('name', await Phone.call<String>('name')); // the background cannot ask
     await store.sync();
     await startPeriodicSync();
-    await listenForPings(store, background: false);
+    await Phone.call<void>('listen');
   }
 
   Future<void> _resumed() async {
@@ -78,7 +78,7 @@ class _MuseAppState extends State<MuseApp> with WidgetsBindingObserver {
     if (store == null) return;
     await store.refresh();
     await store.sync();
-    if (store.signedIn && await store.db.get('push') == null) await listenForPings(store, background: false);
+    if (store.signedIn) await Phone.call<void>('listen');
   }
 
   @override

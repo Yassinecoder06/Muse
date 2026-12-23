@@ -30,6 +30,8 @@ class Db {
     }
   }
 
+  Future<void> close() => _db.close();
+
   Future<T> _tx<T>(Future<T> Function(Transaction tx) action) => _write(() => _db.transaction(action));
 
   static Future<Db> open([DatabaseFactory? factory, String? path]) async {

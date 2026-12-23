@@ -99,7 +99,8 @@ most 50 characters. `Note` includes `tags` and `tasks` arrays. Specialized notes
 | GET / PUT | `/api/notifications` | `{ enabled, server, hideText }` | `{ enabled, server, topic, hideText }` |
 | POST | `/api/notifications/test` | `{ ring? }` | `{ ok }` |
 | GET | `/api/phone` | — | `{ name, seenAt, instant }` or `null` |
-| POST | `/api/phone/sync` | `{ name, pushEndpoint?, alarms: [{ id, at }] }`: every reminder the Android app has set | `{ ok }` |
+| GET | `/api/phone/events` | — | Event stream, open while the app listens; `data: sync` when a reminder changed |
+| POST | `/api/phone/sync` | `{ name, alarms: [{ id, at }] }`: every reminder the Android app has set | `{ ok }` |
 | DELETE | `/api/phone` | — | 204 |
 | POST | `/api/calendar/natural` | `{ text, note_id? }` | 201 parsed `CalendarEvent` |
 | GET | `/api/tasks` | `?completed=&note_id=` | `Task[]` |

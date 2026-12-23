@@ -74,21 +74,34 @@ async function sendDueReminders() {
   }))
 }
 
-// Tells the phone that a reminder changed. The message has no content: the app
-// answers it by syncing. Muse only asks for this on reminder changes, because
-// ntfy.sh allows a few hundred messages a day.
+// The Android app keeps a request open (GET /api/phone/events). Muse writes
+// "sync" to it when a reminder changed, and the app fetches the rest itself.
+// shortcut: kept in memory, so it needs a shared channel if Muse ever runs as several processes.
+type PhoneStream = { write: (chunk: string) => unknown }
+const streams = new Map<string, Set<PhoneStream>>()
+
+export const phoneConnected = (userId: string) => streams.has(userId)
+
+/** Returns what to call when the connection closes. */
+export function addPhoneStream(userId: string, stream: PhoneStream) {
+  const all = streams.get(userId) ?? new Set()
+  streams.set(userId, all.add(stream))
+  stream.write(': connected\n\n')
+  // Often enough for proxies, which drop a connection that says nothing (Cloudflare after 100 seconds).
+  const beat = setInterval(() => stream.write(': still here\n\n'), 45_000)
+  return () => {
+    clearInterval(beat)
+    all.delete(stream)
+    if (!all.size && streams.get(userId) === all) streams.delete(userId)
+  }
+}
+
+// A phone that is not connected syncs when it comes back.
 export async function pingPhones() {
-  const { data, error } = await supabase.from('phones').update({ ping_at: null }).not('ping_at', 'is', null).not('push_endpoint', 'is', null).select('user_id, push_endpoint')
+  if (!streams.size) return
+  const { data, error } = await supabase.from('phones').update({ ping_at: null }).not('ping_at', 'is', null).in('user_id', [...streams.keys()]).select('user_id')
   if (error) throw error
-  await Promise.all((data || []).map(async phone => {
-    const status = await fetch(reachableUrl(phone.push_endpoint), { method: 'POST', headers: { TTL: '86400' }, body: 'sync', redirect: 'error', signal: AbortSignal.timeout(10_000) })
-      .then(response => response.status, () => 0)
-    if (status >= 200 && status < 300) return
-    // 404/410: the phone dropped this address and will send a new one. Anything else: try again.
-    const patch = status === 404 || status === 410 ? { push_endpoint: null } : { ping_at: new Date().toISOString() }
-    console.warn(`[phone] Ping failed (${status || 'unreachable'})`)
-    await supabase.from('phones').update(patch).eq('user_id', phone.user_id)
-  }))
+  for (const { user_id } of data || []) for (const stream of streams.get(user_id) ?? []) stream.write('data: sync\n\n')
 }
 
 export function startReminderWorker() {

@@ -350,11 +350,11 @@ The app rings by itself, like a clock: also offline, and also when the server is
 | Search and edit notes, offline | Secure Vault, connected AI apps |
 | Save text shared from another app | |
 
-Ask ChatGPT, Claude or Gemini to "ring me at 7" and the alarm appears in the app: within seconds if the ntfy app is installed (it carries the wake-up signal, never the text), otherwise within 15 minutes. While the app has a reminder set, Muse doesn't also send it through ntfy; if the phone hasn't synced for a day, ntfy takes over. Building the app is described in [`mobile/README.md`](mobile/README.md).
+Ask ChatGPT, Claude or Gemini to "ring me at 7" and the alarm appears in the app: within seconds, because the app keeps its own connection to your server open (a small silent notification, which you can hide), or within 15 minutes if that connection is down. While the app has a reminder set, Muse doesn't also send it through ntfy; if the phone hasn't synced for a day, ntfy takes over. Building the app is described in [`mobile/README.md`](mobile/README.md).
 
-### Reminders through ntfy
+### Reminders through ntfy (iPhone, or without the app)
 
-1. In **Settings → General → Phone notifications**, turn on **Send reminders to my phone**.
+1. In **Settings → General → Phone notifications**, turn on **Send reminders through ntfy**.
 2. Install the ntfy app (Android or iPhone), subscribe to the private topic Muse shows, and press **Send test**.
 3. Tell any connected AI, or Bip, "meeting tomorrow at 8, remind me an hour before".
 4. To make the phone **ring until you dismiss it** (Android only), turn on **Keep alerting for highest priority** in the ntfy app's settings, then say "ring me an hour before" or tick **Ring phone until dismissed** on the reminder. To ring during Do Not Disturb, also let ntfy's **Max priority** notifications override it in Android's settings.
