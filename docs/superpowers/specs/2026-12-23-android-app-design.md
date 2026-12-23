@@ -26,8 +26,8 @@ Alarm). Each type has its own colour, icon and word. Every reminder says "Rings"
 - The phone schedules every reminder with Android's alarm clock and confirms them to Muse
   (`reminder_on_phone_for`). Muse skips ntfy for confirmed reminders while the phone synced in the
   last 24 hours; otherwise ntfy sends them as before.
-- Sync: on open, after each change, every 15 minutes, and at once when Muse pings the phone
-  through UnifiedPush (the ntfy app). Only reminder changes ping, to stay inside ntfy's daily limit.
+- Sync: on open, after each change, every 15 minutes, and at once when Muse says so over a
+  connection the app keeps open (`GET /api/phone/events`, a foreground service). No ntfy needed.
 - Editing a note sends the text it started from. If the note changed meanwhile, both are kept.
 - The session (30 days) is renewed on each day's first sync.
 - The APK is served from `downloads/` on the homelab.
