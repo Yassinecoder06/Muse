@@ -45,7 +45,7 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
 ### Tasks, calendar & reminders
 - **Tasks** with due dates, times, priorities and links to notes; **calendar** with month view and natural-language quick add ("Gym tomorrow at 20h").
 - **Schedule detector**: finds dates, appointments and to-dos in a note and adds them in one click.
-- **Reminders with Bip alarms**: ring at the due time, N minutes before, or at an exact time. For tasks and calendar events. On the web: an animated Bip alert with a live countdown, alarm sound and browser notification. On your phone: a push through the free [ntfy](https://ntfy.sh) app, even when Muse is closed and whichever AI set the reminder.
+- **Reminders with Bip alarms**: ring at the due time, N minutes before, or at an exact time. For tasks and calendar events. On the web: an animated Bip alert with a live countdown, alarm sound and browser notification. On your phone: alarms and notifications from [Muse for Android](#muse-for-android), even when Muse is closed and whichever AI set the reminder.
 
 ### Bring your own AI
 - **Any local model or API**: paste the address of your own server (llama.cpp, Unsloth, LM Studio, vLLM, Ollama, …) or use keys for Google Gemini, OpenAI, Anthropic (Claude), Ollama Cloud and any OpenAI- or Anthropic-compatible API (Groq, Mistral, DeepSeek, OpenRouter, …). Keys are encrypted in Supabase Vault.
@@ -340,7 +340,7 @@ Leaving the chat model empty uses Gemini if you added its key; without an embedd
 
 ### Muse for Android
 
-The app rings by itself, like a clock: also offline, and also when the server is down. Open **Settings → General → Phone notifications** on your phone, download **Muse for Android**, sign in with your passphrase and follow the checklist. iPhones use ntfy (next section).
+The app rings by itself, like a clock: also offline, and also when the server is down. Open **Settings → General → Phone notifications** on your phone, download **Muse for Android**, sign in with your passphrase and follow the checklist. There is no iPhone app yet.
 
 | On the phone | On the web |
 | --- | --- |
@@ -350,16 +350,7 @@ The app rings by itself, like a clock: also offline, and also when the server is
 | Search and edit notes, offline | Secure Vault, connected AI apps |
 | Save text shared from another app | |
 
-Ask ChatGPT, Claude or Gemini to "ring me at 7" and the alarm appears in the app: within seconds, because the app keeps its own connection to your server open (a small silent notification, which you can hide), or within 15 minutes if that connection is down. While the app has a reminder set, Muse doesn't also send it through ntfy; if the phone hasn't synced for a day, ntfy takes over. Building the app is described in [`mobile/README.md`](mobile/README.md).
-
-### Reminders through ntfy (iPhone, or without the app)
-
-1. In **Settings → General → Phone notifications**, turn on **Send reminders through ntfy**.
-2. Install the ntfy app (Android or iPhone), subscribe to the private topic Muse shows, and press **Send test**.
-3. Tell any connected AI, or Bip, "meeting tomorrow at 8, remind me an hour before".
-4. To make the phone **ring until you dismiss it** (Android only), turn on **Keep alerting for highest priority** in the ntfy app's settings, then say "ring me an hour before" or tick **Ring phone until dismissed** on the reminder. To ring during Do Not Disturb, also let ntfy's **Max priority** notifications override it in Android's settings.
-
-Muse sends the notification itself, so it must be running at that moment. The reminder text passes through the ntfy server; turn on **Hide reminder text** or use your own ntfy server to avoid that. Opening Muse once also saves your timezone for MCP clients (change it in **Settings → Connected apps**).
+Ask ChatGPT, Claude or Gemini to "ring me at 7" and the alarm appears in the app: within seconds, because the app keeps its own connection to your server open (a small silent notification, which you can hide), or within 15 minutes if that connection is down. Opening Muse once on the web also saves your timezone for MCP clients (change it in **Settings → Connected apps**). Building the app is described in [`mobile/README.md`](mobile/README.md).
 
 ### Secure Vault, passkeys, and recovery keys
 

@@ -125,7 +125,7 @@ class Alarms {
   /// Makes the phone's alarms match [entries]. Returns those that are set.
   Future<List<Entry>> schedule(List<Entry> entries) async {
     final now = DateTime.now(), wanted = planAlarms(entries, now), recent = recentReminders(entries, now);
-    if (!(await _android?.areNotificationsEnabled() ?? false)) return []; // nothing would show: let ntfy handle them
+    if (!(await _android?.areNotificationsEnabled() ?? false)) return []; // nothing would show
     final sound = await db.get('sound') ?? '';
     final exact = await _android?.canScheduleExactNotifications() ?? false;
     // Setting an alarm again is slow, so only touch what changed.
@@ -144,18 +144,18 @@ class Alarms {
         if (!same || pending[alarmId(e.id)] != payload) await _set(alarmId(e.id), e.title, alarmLine(e), e.reminderAt!, e.ring, payload, e.type);
         set.add(e);
       } catch (_) {
-        // Not confirmed to Muse, so ntfy covers it.
+        // Not shown as set; the next sync tries again.
       }
     }
     final before = await db.get('planned'), planned = before == null ? null : jsonDecode(before) as Map<String, dynamic>;
     for (final e in lateAlarms(entries, planned, now)) {
       try {
         await _set(alarmId(e.id), e.title, alarmLine(e), DateTime.now().add(const Duration(seconds: 2)), true, _payload(e), e.type);
-      } catch (_) {/* ntfy already has it */}
+      } catch (_) {/* too late to try again */}
     }
     await db.set('planned', jsonEncode({for (final e in [...set, ...recent]) e.id: isoUtc(e.reminderAt!)}));
     await db.set('alarm_mark', mark);
-    return exact ? set : []; // "about then" is not good enough to switch ntfy off
+    return exact ? set : []; // "about then" does not count as set
   }
 
   Future<void> test({int seconds = 5}) => _set(alarmId(testAlarmId), 'Test alarm', 'If you can hear this, your alarms work.', DateTime.now().add(Duration(seconds: seconds)), true,

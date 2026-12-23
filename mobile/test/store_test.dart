@@ -22,7 +22,7 @@ void main() {
     expect(e.reminderAt, DateTime(soon.year, soon.month, soon.day, 7, 30));
     await store.sync();
     expect(muse.data['tasks']![id]!['text'], 'Wake up');
-    expect((muse.phone!['alarms'] as List).single, {'id': id, 'at': isoUtc(e.reminderAt!)});
+    expect((store.onPhone, muse.phone), ({id}, {'name': 'Android phone'}));
   });
 
   test('changes made offline are kept in order and sent later', () async {

@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express'
 import { z } from 'zod'
 import { supabase } from '../supabase/client.js'
-import { addPhoneStream, phoneConnected } from '../services/notification.service.js'
+import { addPhoneStream, phoneConnected } from '../services/phone.service.js'
 
 // The Android app. It rings on its own; see supabase/migrations/026_phone_app.sql.
 
@@ -19,20 +19,17 @@ export function phoneEvents(req: Request, res: Response) {
   res.on('close', addPhoneStream(req.userId!, res))
 }
 
-/** Called after every sync with all the reminders the phone has set. */
+/** Called after every sync, so Muse knows the phone is in use. */
 export async function syncPhone(req: Request, res: Response, next: NextFunction) {
   try {
-    const body = z.object({
-      name: z.string().trim().max(80).default(''),
-      alarms: z.array(z.object({ id: z.string().uuid(), at: z.string().datetime({ offset: true }) })).max(500)
-    }).parse(req.body)
-    const { error } = await supabase.rpc('sync_phone', { p_user: req.userId!, p_name: body.name, p_endpoint: null, p_alarms: body.alarms })
+    const { name } = z.object({ name: z.string().trim().max(80).default('') }).parse(req.body)
+    const { error } = await supabase.from('phones').upsert({ user_id: req.userId!, name, seen_at: new Date().toISOString() })
     if (error) throw error
     res.json({ ok: true })
   } catch (error) { next(error) }
 }
 
-/** Signing out on the phone: ntfy takes the reminders back. */
+/** Signing out on the phone. */
 export async function removePhone(req: Request, res: Response, next: NextFunction) {
   try {
     const { error } = await supabase.from('phones').delete().eq('user_id', req.userId!)

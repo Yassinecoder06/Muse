@@ -16,7 +16,7 @@ import { ensureCollection } from './qdrant/client.js'
 import { supabase } from './supabase/client.js'
 import { router } from './routes/index.js'
 import { startAiWorker } from './services/ai-job.service.js'
-import { startReminderWorker } from './services/notification.service.js'
+import { startPhonePings } from './services/phone.service.js'
 import { requireAuth } from './middleware/auth.js'
 import { owner } from './services/owner.service.js'
 import { oauthRouter } from './mcp-auth/routes.js'
@@ -100,5 +100,5 @@ try { await owner.init() } catch (error) {
 }
 ensureCollection().catch(error => console.error('Qdrant connection unavailable at startup', error))
 startAiWorker()
-startReminderWorker()
+startPhonePings()
 app.listen(env.PORT, () => console.log(`Muse API listening on http://localhost:${env.PORT}`))
