@@ -5168,6 +5168,14 @@
 .reminder-save:disabled { opacity: .6; }
 .reminder-clear { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; font-size: 12px; color: #b91c1c; background: transparent; }
 .reminder-hint { font-size: 11px; color: #8a8494; }
+.reminder-repeat, .manual-repeat { display: grid; gap: 4px; font-size: 11px; font-weight: 600; color: #5d5868; }
+[data-theme=dark] :is(.reminder-repeat, .manual-repeat) { color: #bcb7c6; }
+.repeat-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.repeat-days { display: flex; flex-wrap: wrap; gap: 4px; }
+.repeat-days button { min-width: 34px; min-height: 28px; padding: 2px 6px; border: 1px solid #d9d4e4; border-radius: 8px; background: transparent; color: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.repeat-days button.active { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+[data-theme=dark] .repeat-days button:not(.active) { border-color: #4a4458; }
+.repeat-until { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; }
 .reminder-error { font-size: 11px; color: #b91c1c; }
 .task-due-time { margin-left: 8px; font-size: 11px; color: #7a7486; font-variant-numeric: tabular-nums; }
 .task-time-input { width: 110px; }

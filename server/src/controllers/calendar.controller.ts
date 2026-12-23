@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express'
-import { chronoReference, offsetMinutes, requestTimezone } from '../utils/timezone.js'
+import { chronoReference, localDateString, offsetMinutes, requestTimezone } from '../utils/timezone.js'
+import { RepeatError, anchorRule, expandEvents, moveEvent, nextDay, showEvent, type RepeatingEvent } from '../utils/repeat.js'
 import { z } from 'zod'
 import * as chrono from 'chrono-node'
 import { existingRow, supabase } from '../supabase/client.js'
@@ -21,8 +22,13 @@ const eventSchema = z.object({
   reminder_minutes_before: z.number().int().min(0).max(43200).optional().nullable(),
   reminder_at: z.string().datetime({ offset: true }).optional().nullable(),
   // Ring the phone until dismissed, instead of one notification.
-  reminder_ring: z.boolean().optional()
+  reminder_ring: z.boolean().optional(),
+  // How it repeats, see utils/repeat.ts; null = once. The start is its first time.
+  repeat: z.string().max(100).optional().nullable(),
+  // Rings this one time again, later.
+  snoozed_until: z.string().datetime({ offset: true }).optional().nullable()
 })
+type EventBody = Partial<z.infer<typeof eventSchema>>
 
 type EventReminder = { start_time: string; reminder_minutes_before: number | null }
 
@@ -38,24 +44,61 @@ export function resolveEventReminder(body: Partial<z.infer<typeof eventSchema>>,
   return { reminder_at: new Date(new Date(start).getTime() - minutes * 60_000).toISOString(), reminder_minutes_before: minutes }
 }
 
+/** Everything a new event (`current` null) or a change means for its row. */
+export function eventChanges(body: EventBody, current: RepeatingEvent | null, zone: string, now = new Date()) {
+  const { snoozed_until, ...fields } = body
+  const repeat = body.repeat !== undefined ? body.repeat : current?.repeat ?? null
+  if (!repeat) {
+    // An event that no longer repeats stays on its next time.
+    const next = current?.repeat ? expandEvents([current], {}, zone, now)[0] ?? current : null
+    const plain = { ...(next ? { repeat: null, snoozed_until: null, start_time: next.start_time, end_time: next.end_time } : {}), ...fields, ...(snoozed_until ? { reminder_at: snoozed_until } : {}) }
+    return { ...plain, ...resolveEventReminder(plain, current) }
+  }
+  // Snooze moves only this time. Older apps send it as a new reminder time.
+  if (current?.repeat && body.reminder_at && Object.keys(body).length === 1) return { snoozed_until: body.reminder_at }
+  if ([body.repeat, body.start_time, body.end_time, body.reminder_minutes_before, body.reminder_at].every(value => value === undefined)) return snoozed_until === undefined ? fields : { ...fields, snoozed_until }
+
+  let row = { start_time: body.start_time ?? current!.start_time, end_time: body.end_time !== undefined ? body.end_time : current?.end_time ?? null }
+  let minutes = body.reminder_minutes_before !== undefined ? body.reminder_minutes_before : body.reminder_at === null ? null : current?.reminder_minutes_before ?? null
+  const exact = body.reminder_minutes_before !== undefined || body.reminder_at === null ? null : body.reminder_at ?? (!current?.repeat && minutes === null ? current?.reminder_at : null)
+  if (exact) {
+    minutes = Math.round((Date.parse(row.start_time) - Date.parse(exact)) / 60_000)
+    if (minutes < 0 || minutes > 43_200) throw new RepeatError('The reminder of a repeating event must be before it starts.')
+  }
+  const day = localDateString(zone, new Date(row.start_time)), fits = nextDay(repeat, day) === day
+  const rule = anchorRule(repeat, day, body.repeat === undefined && !fits)
+  let first = nextDay(rule, day)
+  if (!first) throw new RepeatError('It would stop repeating before the first time.')
+  // "Move the Monday meeting to 3 pm", said of a later Monday, keeps the earlier ones.
+  if (body.repeat === undefined && fits && current) {
+    const began = localDateString(zone, new Date(current.start_time))
+    if (began < first) first = began
+  }
+  row = moveEvent(row, first, zone)
+  // The phone sends its whole form, so a new name alone must not end a snooze.
+  const same = current?.repeat === rule && Date.parse(current.start_time) === Date.parse(row.start_time) && current.reminder_minutes_before === minutes
+  return { ...fields, ...row, repeat: rule, ...(same ? {} : { snoozed_until: null }), reminder_minutes_before: minutes, reminder_at: minutes === null ? null : new Date(Date.parse(row.start_time) - minutes * 60_000).toISOString() }
+}
+
+/** Events that start in the range; repeating ones once for each time. */
+export async function eventsBetween(userId: string, from: Date | undefined, to: Date | undefined, zone: string) {
+  let query = supabase.from('events').select('*').eq('user_id', userId).order('start_time', { ascending: true })
+  const range = [from && `start_time.gte."${from.toISOString()}"`, to && `start_time.lte."${to.toISOString()}"`].filter(Boolean)
+  if (range.length) query = query.or(`and(${range.join(',')}),repeat.not.is.null`)
+  const { data, error } = await query
+  if (error) throw error
+  return expandEvents(data || [], { from, to }, zone)
+}
+
 export async function listEvents(req: Request, res: Response, next: NextFunction) {
   try {
-    let query = supabase
-      .from('events')
-      .select('*')
-      .eq('user_id', req.userId!)
-      .order('start_time', { ascending: true })
+    const moment = z.coerce.date().optional(), from = moment.parse(req.query.from), to = moment.parse(req.query.to), zone = requestTimezone(req)
+    if (from || to) return res.json(await eventsBetween(req.userId!, from, to, zone))
 
-    if (typeof req.query.from === 'string') {
-      query = query.gte('start_time', req.query.from)
-    }
-    if (typeof req.query.to === 'string') {
-      query = query.lte('start_time', req.query.to)
-    }
-
-    const { data, error } = await query
+    // Everything, one row each: the phone works out the repeats itself, offline.
+    const { data, error } = await supabase.from('events').select('*').eq('user_id', req.userId!).order('start_time', { ascending: true })
     if (error) throw error
-    res.json(data || [])
+    res.json((data || []).map(event => showEvent(event, zone)))
   } catch (error) {
     next(error)
   }
@@ -71,13 +114,11 @@ export async function createEvent(req: Request, res: Response, next: NextFunctio
         user_id: req.userId!,
         title: body.title,
         description: body.description,
-        start_time: body.start_time,
-        end_time: body.end_time || null,
         all_day: body.all_day,
         location: body.location,
         note_id: body.note_id || null,
         reminder_ring: body.reminder_ring,
-        ...resolveEventReminder(body, null)
+        ...eventChanges({ start_time: body.start_time, end_time: body.end_time || null, reminder_minutes_before: body.reminder_minutes_before, reminder_at: body.reminder_at, repeat: body.repeat || null }, null, requestTimezone(req))
       })
       .select()
       .single()
@@ -201,7 +242,7 @@ export async function updateEvent(req: Request, res: Response, next: NextFunctio
 
     const { data: current, error: currentError } = await supabase
       .from('events')
-      .select('start_time, reminder_minutes_before')
+      .select('*')
       .eq('id', id)
       .eq('user_id', req.userId!)
       .maybeSingle()
@@ -210,14 +251,14 @@ export async function updateEvent(req: Request, res: Response, next: NextFunctio
 
     const { data, error } = await supabase
       .from('events')
-      .update({ ...body, ...resolveEventReminder(body, current) })
+      .update(eventChanges(body, current, requestTimezone(req)))
       .eq('id', id)
       .eq('user_id', req.userId!)
       .select()
       .single()
 
     if (error) throw error
-    res.json(data)
+    res.json(showEvent(data, requestTimezone(req)))
   } catch (error) {
     next(error)
   }

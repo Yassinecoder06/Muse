@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check, CheckSquare, ChevronRight, FileText, Plus, Trash2, Calendar, AlertCircle } from 'lucide-react'
+import { ArrowLeft, Check, CheckSquare, ChevronRight, FileText, Plus, Repeat, Trash2 } from 'lucide-react'
 import { api } from '../services/api'
-import { localDateKey } from '../services/reminders'
+import { describeRepeat, localDateKey, withDoneDays } from '../services/reminders'
+import { ConfirmModal } from './ConfirmModal'
 import { ReminderPicker } from './ReminderPicker'
 import type { Task } from '../types'
 
@@ -16,14 +17,14 @@ export function TasksView({ onBack }: { onBack: () => void }) {
   const [newTaskPriority, setNewTaskPriority] = useState<'low' | 'medium' | 'high'>('medium')
   const [newTaskTime, setNewTaskTime] = useState('')
 
-  const { data: allTasks = [], isLoading } = useQuery({
+  const { data: tasks = [], isLoading } = useQuery({
     queryKey: ['all-tasks'],
     queryFn: () => api.listTasks()
   })
+  const allTasks = withDoneDays(tasks)
 
   const createTask = useMutation({
-    mutationFn: (data: { text: string; due_date: string | null; due_time: string | null; priority: 'low' | 'medium' | 'high' }) =>
-      api.createTask({ text: data.text, due_date: data.due_date, due_time: data.due_time, priority: data.priority }),
+    mutationFn: (data: Parameters<typeof api.createTask>[0]) => api.createTask(data),
     onSuccess: () => {
       setNewTaskText('')
       setNewTaskTime('')
@@ -32,8 +33,8 @@ export function TasksView({ onBack }: { onBack: () => void }) {
   })
 
   const toggleTask = useMutation({
-    mutationFn: ({ id, completed }: { id: string; completed: boolean }) =>
-      api.updateTask(id, { completed }),
+    mutationFn: (task: Task) =>
+      api.updateTask(task.id, { completed: !task.completed, ...(task.repeat && task.due_date ? { done_for: task.due_date } : {}) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['all-tasks'] })
     }
@@ -42,6 +43,7 @@ export function TasksView({ onBack }: { onBack: () => void }) {
   const saveReminder = (id: string, patch: Partial<Task>) =>
     api.updateTask(id, patch).then(() => queryClient.invalidateQueries({ queryKey: ['all-tasks'] }))
 
+  const [confirmDelete, setConfirmDelete] = useState<Task | null>(null)
   const [deletedTaskUndo, setDeletedTaskUndo] = useState<{ id: string; text: string; task: Task } | null>(null)
   const undoTimerRef = useRef<any>(null)
 
@@ -85,7 +87,11 @@ export function TasksView({ onBack }: { onBack: () => void }) {
         text: task.text,
         due_date: task.due_date ?? null,
         due_time: task.due_time ?? null,
-        priority: (task.priority as 'low' | 'medium' | 'high') || 'medium'
+        priority: task.priority || 'medium',
+        note_id: task.note_id,
+        reminder_ring: task.reminder_ring,
+        ...(typeof task.reminder_minutes_before === 'number' ? { reminder_minutes_before: task.reminder_minutes_before } : { reminder_at: task.reminder_at ?? null }),
+        repeat: task.repeat ?? null
       })
       setDeletedTaskUndo(null)
     }
@@ -275,11 +281,11 @@ export function TasksView({ onBack }: { onBack: () => void }) {
                 </thead>
                 <tbody>
                   {activeDayTasks.map(task => (
-                    <tr key={task.id} className={task.completed ? 'task-done' : ''}>
+                    <tr key={`${task.id}-${task.due_date}`} className={task.completed ? 'task-done' : ''}>
                       <td className="cell-checkbox">
                         <button
                           className={`task-checkbox ${task.completed ? 'checked' : ''}`}
-                          onClick={() => toggleTask.mutate({ id: task.id, completed: !task.completed })}
+                          onClick={() => toggleTask.mutate(task)}
                           title={task.completed ? 'Mark incomplete' : 'Mark complete'}
                         >
                           {task.completed && <Check size={13} />}
@@ -288,6 +294,7 @@ export function TasksView({ onBack }: { onBack: () => void }) {
                       <td className="cell-text">
                         <span>{task.text}</span>
                         {task.due_time && <small className="task-due-time">{task.due_time.slice(0, 5)}</small>}
+                        {task.repeat && <small className="task-due-time"><Repeat size={11} /> {describeRepeat(task.repeat)}</small>}
                       </td>
                       <td className="cell-priority">
                         <span className={`priority-tag priority-${task.priority || 'medium'}`}>
@@ -313,7 +320,7 @@ export function TasksView({ onBack }: { onBack: () => void }) {
                       <td className="cell-actions">
                         <button
                           className="delete-task-btn"
-                          onClick={() => handleDeleteTaskWithUndo(task)}
+                          onClick={() => task.repeat ? setConfirmDelete(task) : handleDeleteTaskWithUndo(task)}
                           title="Delete task"
                         >
                           <Trash2 size={14} />
@@ -327,6 +334,16 @@ export function TasksView({ onBack }: { onBack: () => void }) {
           </div>
         </section>
       </div>
+
+      <ConfirmModal
+        isOpen={confirmDelete !== null}
+        title="Delete repeating task?"
+        message={`“${confirmDelete?.text}” will be deleted with every time it repeats.`}
+        confirmText="Delete"
+        icon="trash"
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => { if (confirmDelete) handleDeleteTaskWithUndo(tasks.find(task => task.id === confirmDelete.id) ?? confirmDelete); setConfirmDelete(null) }}
+      />
 
       {deletedTaskUndo && (
         <div className="task-undo-bar">

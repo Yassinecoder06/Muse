@@ -8,17 +8,19 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'db.dart';
 import 'models.dart';
+import 'summary.dart';
 
 const testAlarmId = 'test';
 const snoozeMinutes = 10;
 
 /// What a notification needs to know when it is tapped or its button pressed.
-typedef AlarmInfo = ({EntryType? type, String kind, String id, String title, String line, bool ring});
+/// [key] is its alarm on this phone; [day] tells which time of a repeating item it is.
+typedef AlarmInfo = ({EntryType? type, String kind, String id, String title, String line, bool ring, String key, DateTime? day});
 
 AlarmInfo? alarmInfo(String? payload) {
   try {
     final p = jsonDecode(payload!) as Map<String, dynamic>;
-    return (type: EntryType.values.asNameMap()[p['type']], kind: p['kind'] as String, id: p['id'] as String, title: p['title'] as String, line: p['line'] as String, ring: p['ring'] == true);
+    return (type: EntryType.values.asNameMap()[p['type']], kind: p['kind'] as String, id: p['id'] as String, title: p['title'] as String, line: p['line'] as String, ring: p['ring'] == true, key: p['key'] as String? ?? p['id'] as String, day: DateTime.tryParse(p['day'] as String? ?? ''));
   } catch (_) {
     return null;
   }
@@ -37,7 +39,7 @@ int alarmId(String id) {
 /// The reminders to set: open, ahead, soonest first. Android allows 500 alarms
 /// per app; the rest follow as these ring, because every sync plans again.
 List<Entry> planAlarms(List<Entry> entries, DateTime now) =>
-    ([for (final e in entries) if (!e.done && (e.reminderAt?.isAfter(now) ?? false)) e]..sort((a, b) => a.reminderAt!.compareTo(b.reminderAt!))).take(200).toList();
+    ([for (final e in entries) ...e.reminders(now, now)]..sort((a, b) => a.reminderAt!.compareTo(b.reminderAt!))).take(200).toList();
 
 const lateFor = Duration(minutes: 5);
 
@@ -45,10 +47,10 @@ const lateFor = Duration(minutes: 5);
 /// asked from ChatGPT. Late is better than silent. [planned] is what this phone
 /// had already set, by id; null on the first sync.
 List<Entry> lateAlarms(List<Entry> entries, Map<String, dynamic>? planned, DateTime now) =>
-    [for (final e in recentReminders(entries, now)) if (planned != null && e.ring && planned[e.id] != isoUtc(e.reminderAt!)) e];
+    [for (final e in recentReminders(entries, now)) if (planned != null && e.ring && planned[e.key] != isoUtc(e.reminderAt!)) e];
 
 List<Entry> recentReminders(List<Entry> entries, DateTime now) =>
-    [for (final e in entries) if (!e.done && e.reminderAt != null && !e.reminderAt!.isAfter(now) && now.difference(e.reminderAt!) < lateFor) e];
+    [for (final e in entries) ...e.reminders(now.subtract(lateFor), now).takeWhile((e) => !e.reminderAt!.isAfter(now))];
 
 String alarmLine(Entry e) {
   final when = e.when;
@@ -58,6 +60,7 @@ String alarmLine(Entry e) {
 
 String _payload(Entry e) => jsonEncode({
       'type': e.type.name, 'kind': e.kind, 'id': e.id, 'title': e.title, 'line': alarmLine(e), 'ring': e.ring, 'at': isoUtc(e.reminderAt!), //
+      if (e.day != null) ...{'key': e.key, 'day': dateKey(e.day!)},
     });
 
 /// The buttons for a reminder. "Stop" on an alarm finishes it; on an early
@@ -112,18 +115,22 @@ class Alarms {
     ));
   }
 
-  Future<void> _set(int id, String title, String body, DateTime at, bool ring, String payload, [EntryType? type]) async {
+  static NotificationDetails _summaryDetails(Summary s) => NotificationDetails(
+      android: AndroidNotificationDetails('summary', 'Morning summary',
+          channelDescription: 'What the day holds, once each morning', category: AndroidNotificationCategory.reminder, color: const Color(0xFF7C3AED), styleInformation: BigTextStyleInformation(s.lines.join('\n'))));
+
+  Future<void> _set(int id, String title, String body, DateTime at, bool ring, String payload, {EntryType? type, NotificationDetails? details}) async {
     final exact = await _android?.canScheduleExactNotifications() ?? false;
     await plugin.zonedSchedule(
       id: id, title: title, body: body, payload: payload,
       scheduledDate: tz.TZDateTime.from(at, tz.local),
-      notificationDetails: await _details(ring, type),
+      notificationDetails: details ?? await _details(ring, type),
       androidScheduleMode: !exact ? AndroidScheduleMode.inexactAllowWhileIdle : ring ? AndroidScheduleMode.alarmClock : AndroidScheduleMode.exactAllowWhileIdle,
     );
   }
 
   /// Makes the phone's alarms match [entries]. Returns those that are set.
-  Future<List<Entry>> schedule(List<Entry> entries) async {
+  Future<List<Entry>> schedule(List<Entry> entries, DateTime? lastSync) async {
     final now = DateTime.now(), wanted = planAlarms(entries, now), recent = recentReminders(entries, now);
     if (!(await _android?.areNotificationsEnabled() ?? false)) return []; // nothing would show
     final sound = await db.get('sound') ?? '';
@@ -133,7 +140,8 @@ class Alarms {
     final same = await db.get('alarm_mark') == mark;
     final pending = {for (final p in await plugin.pendingNotificationRequests()) p.id: p.payload};
     // Recent ones too: they may be about to ring.
-    final keep = {for (final e in [...wanted, ...recent]) alarmId(e.id), alarmId(testAlarmId)};
+    final mornings = {for (final s in planSummaries(entries, now, await db.get('summary'), lastSync)) alarmId('summary@${dateKey(s.at)}'): s};
+    final keep = {for (final e in [...wanted, ...recent]) alarmId(e.key), alarmId(testAlarmId), ...mornings.keys};
     for (final id in pending.keys) {
       if (!keep.contains(id)) await plugin.cancel(id: id);
     }
@@ -141,19 +149,25 @@ class Alarms {
     for (final e in wanted) {
       final payload = _payload(e);
       try {
-        if (!same || pending[alarmId(e.id)] != payload) await _set(alarmId(e.id), e.title, alarmLine(e), e.reminderAt!, e.ring, payload, e.type);
+        if (!same || pending[alarmId(e.key)] != payload) await _set(alarmId(e.key), e.title, alarmLine(e), e.reminderAt!, e.ring, payload, type: e.type);
         set.add(e);
       } catch (_) {
         // Not shown as set; the next sync tries again.
       }
     }
+    for (final MapEntry(key: id, value: s) in mornings.entries) {
+      final payload = jsonEncode({'kind': 'summary', 'id': 'summary', 'title': s.title, 'line': s.lines.join('\n'), 'at': isoUtc(s.at)});
+      try {
+        if (!same || pending[id] != payload) await _set(id, s.title, s.lines.first, s.at, false, payload, details: _summaryDetails(s));
+      } catch (_) {/* the next sync tries again */}
+    }
     final before = await db.get('planned'), planned = before == null ? null : jsonDecode(before) as Map<String, dynamic>;
     for (final e in lateAlarms(entries, planned, now)) {
       try {
-        await _set(alarmId(e.id), e.title, alarmLine(e), DateTime.now().add(const Duration(seconds: 2)), true, _payload(e), e.type);
+        await _set(alarmId(e.key), e.title, alarmLine(e), DateTime.now().add(const Duration(seconds: 2)), true, _payload(e), type: e.type);
       } catch (_) {/* too late to try again */}
     }
-    await db.set('planned', jsonEncode({for (final e in [...set, ...recent]) e.id: isoUtc(e.reminderAt!)}));
+    await db.set('planned', jsonEncode({for (final e in [...set, ...recent]) e.key: isoUtc(e.reminderAt!)}));
     await db.set('alarm_mark', mark);
     return exact ? set : []; // "about then" does not count as set
   }
@@ -161,7 +175,7 @@ class Alarms {
   Future<void> test({int seconds = 5}) => _set(alarmId(testAlarmId), 'Test alarm', 'If you can hear this, your alarms work.', DateTime.now().add(Duration(seconds: seconds)), true,
       jsonEncode({'kind': 'test', 'id': testAlarmId, 'title': 'Test alarm', 'line': 'If you can hear this, your alarms work.', 'ring': true}));
 
-  Future<void> stop(String id) => plugin.cancel(id: alarmId(id));
+  Future<void> stop(String key) => plugin.cancel(id: alarmId(key));
 
   Future<void> snoozeTest() => test(seconds: snoozeMinutes * 60);
 

@@ -21,6 +21,7 @@ import 'theme.dart';
 import 'today.dart';
 
 final _nav = GlobalKey<NavigatorState>();
+final _showToday = ValueNotifier(0); // the morning summary was tapped
 final _messenger = GlobalKey<ScaffoldMessengerState>();
 
 class MuseApp extends StatefulWidget {
@@ -97,11 +98,16 @@ class _MuseAppState extends State<MuseApp> with WidgetsBindingObserver {
   void _tapped(NotificationResponse response) => WidgetsBinding.instance.addPostFrameCallback((_) {
         final alarm = alarmInfo(response.payload), store = _store, nav = _nav.currentState;
         if (alarm == null || store == null || nav == null) return;
+        if (alarm.kind == 'summary') {
+          nav.popUntil((route) => route.isFirst);
+          _showToday.value++;
+          return;
+        }
         if (alarm.ring) {
           nav.push(MaterialPageRoute<void>(builder: (_) => RingScreen(store, alarm)));
         } else {
           final entry = store.entries.where((e) => e.id == alarm.id).firstOrNull;
-          if (entry != null) openEntry(nav.context, store, entry);
+          if (entry != null) openEntry(nav.context, store, entry.current(DateTime.now()) ?? entry);
         }
       });
 
@@ -156,6 +162,20 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   int _tab = 0;
   DateTime _day = dayOf(DateTime.now());
+
+  void _goToday() => setState(() => _tab = 0);
+
+  @override
+  void initState() {
+    super.initState();
+    _showToday.addListener(_goToday);
+  }
+
+  @override
+  void dispose() {
+    _showToday.removeListener(_goToday);
+    super.dispose();
+  }
 
   Future<void> _add() async {
     final type = await showModalBottomSheet<EntryType>(

@@ -6,6 +6,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:workmanager/workmanager.dart';
 import 'alarms.dart';
 import 'db.dart';
+import 'models.dart';
 import 'store.dart';
 
 /// Tells the open app that the background changed something.
@@ -28,7 +29,7 @@ void _tellApp() => IsolateNameServer.lookupPortByName(refreshPort)?.send(null);
 /// Done and Snooze, on the notification or the ringing screen.
 Future<void> handleAlarm(Store store, AlarmInfo alarm, String action) async {
   final alarms = Alarms(store.db);
-  await alarms.stop(alarm.id);
+  await alarms.stop(alarm.key);
   if (action == 'snooze') {
     if (alarm.kind == 'test') return alarms.snoozeTest();
     // Whole minutes ahead of now; reminder times have no use for seconds.
@@ -36,7 +37,8 @@ Future<void> handleAlarm(Store store, AlarmInfo alarm, String action) async {
   }
   if (action == 'done' && alarm.kind == 'task') {
     final entry = store.entries.where((e) => e.id == alarm.id).firstOrNull;
-    if (entry != null) await store.setDone(entry, true);
+    // Of something that repeats, only the time that rang.
+    if (entry != null) await store.setDone(alarm.day == null ? entry : Entry(entry.kind, entry.json, series: entry, day: alarm.day), true);
   }
 }
 

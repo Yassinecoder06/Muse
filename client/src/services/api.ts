@@ -436,8 +436,9 @@ export const api = {
   // Tasks
   analyticsActivity: (days: number) => request<Activity>(`/analytics/activity?days=${days}`),
   listTasks: (dueDate?: string) => request<Task[]>(`/tasks${dueDate ? `?due_date=${dueDate}` : ''}`),
-  createTask: (data: { text: string; due_date?: string | null; due_time?: string | null; priority?: string; note_id?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null; reminder_ring?: boolean }) => request<Task>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
-  updateTask: (id: string, data: Partial<Task>) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  createTask: (data: { text: string; due_date?: string | null; due_time?: string | null; priority?: string; note_id?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null; reminder_ring?: boolean; repeat?: string | null }) => request<Task>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
+  /** `done_for`: which day of a repeating task was finished. */
+  updateTask: (id: string, data: Partial<Task> & { done_for?: string }) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteTask: (id: string) => request<void>(`/tasks/${id}`, { method: 'DELETE' }),
 
   // Muse for Android

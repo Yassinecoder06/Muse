@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bell, BellOff, BellRing, X } from 'lucide-react'
 import type { Task } from '../types'
+import { RepeatPicker } from './RepeatPicker'
 import { REMINDER_PRESETS, describeReminder, localDateKey } from '../services/reminders'
 
-type ReminderPatch = { due_date?: string | null; due_time?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null; reminder_ring?: boolean }
+type ReminderPatch = { due_date?: string | null; due_time?: string | null; reminder_minutes_before?: number | null; reminder_at?: string | null; reminder_ring?: boolean; repeat?: string | null }
 
 function toLocalInput(iso: string | null | undefined) {
   if (!iso) return ''
@@ -26,6 +27,7 @@ export function ReminderPicker({ task, onSave }: { task: Task; onSave: (patch: R
   const [customMinutes, setCustomMinutes] = useState('')
   const [exactAt, setExactAt] = useState(toLocalInput(task.reminder_at))
   const [ring, setRing] = useState(Boolean(task.reminder_ring))
+  const [repeat, setRepeat] = useState(task.repeat ?? null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -38,6 +40,7 @@ export function ReminderPicker({ task, onSave }: { task: Task; onSave: (patch: R
     setExactAt(toLocalInput(task.reminder_at))
     setCustomMinutes('')
     setRing(Boolean(task.reminder_ring))
+    setRepeat(task.repeat ?? null)
     setError('')
     setOpen(true)
   }
@@ -53,6 +56,10 @@ export function ReminderPicker({ task, onSave }: { task: Task; onSave: (patch: R
     setError('')
     const patch: ReminderPatch = { reminder_ring: ring && mode !== 'none' }
     if (dueTime !== (task.due_time || '').slice(0, 5)) patch.due_time = dueTime || null
+    if (repeat !== (task.repeat ?? null)) {
+      patch.repeat = repeat
+      if (repeat && !task.due_date) patch.due_date = localDateKey()
+    }
     if (mode === 'none') {
       patch.reminder_minutes_before = null
       patch.reminder_at = null
@@ -121,6 +128,10 @@ export function ReminderPicker({ task, onSave }: { task: Task; onSave: (patch: R
               <input type="datetime-local" value={exactAt} onChange={event => setExactAt(event.target.value)} autoFocus />
             </label>
           )}
+          <div className="reminder-repeat">
+            Repeat
+            <RepeatPicker value={repeat} day={task.due_date ? new Date(`${task.due_date}T00:00:00`) : new Date()} onChange={setRepeat} />
+          </div>
           {mode !== 'none' && <RingToggle checked={ring} onChange={setRing} />}
           {!task.due_date && mode !== 'none' && mode !== 'custom' && <small className="reminder-hint">No due date yet: today will be used.</small>}
           {error && <small className="reminder-error" role="alert">{error}</small>}

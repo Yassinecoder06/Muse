@@ -7,8 +7,9 @@ import { normalizeTimePhrases } from '../controllers/detection.controller.js'
 import { stripImages } from '../utils/images.js'
 import { createConfirmationToken } from './agent-confirmation.service.js'
 import { chronoReference, localDateString, normalizeClock, offsetMinutes } from '../utils/timezone.js'
-import { resolveReminder } from '../controllers/tasks.controller.js'
-import { resolveEventReminder } from '../controllers/calendar.controller.js'
+import { showTasks, taskChanges } from '../controllers/tasks.controller.js'
+import { eventChanges, eventsBetween } from '../controllers/calendar.controller.js'
+import { expandEvents, showEvent, showTask } from '../utils/repeat.js'
 import { phoneConnected, pingPhones } from './phone.service.js'
 import { searchWeb } from './web-search.service.js'
 import { evaluateMath } from './calculator.service.js'
@@ -47,6 +48,10 @@ export interface ToolExecutionResult {
 
 // Declarations in standard JSON schema format compatible with both Google GenAI & Ollama
 const RING_ARG = { type: 'BOOLEAN', description: 'true = ring the phone like an alarm until dismissed (the user says alarm, ring or wake me). Default: one notification. Needs a reminder time.' }
+export const REPEAT_ARGS = {
+  repeat: { type: 'STRING', description: 'Makes it repeat: "daily", "weekdays", "weekly", "monthly", "yearly", or days of the week such as "mon,wed,fri". "none" stops it. Nothing else is possible (no "every 2 weeks", no "first Monday"): then say so instead of choosing something close. One item repeats, so never create copies.' },
+  repeat_until: { type: 'STRING', description: 'Optional last day of the repeat, e.g. "2027-03-01"' }
+}
 
 export const agentToolDeclarations = [
   {
@@ -158,7 +163,8 @@ export const agentToolDeclarations = [
         note_id: { type: 'STRING', description: 'Optional associated note UUID' },
         remind_minutes_before: { type: 'NUMBER', description: 'Alert this many minutes before the due time (0 = at the due time). Needs a due date.' },
         remind_at: { type: 'STRING', description: 'Exact alert time instead, e.g. "today at 7:45pm" or an ISO datetime' },
-        ring: RING_ARG
+        ring: RING_ARG,
+        ...REPEAT_ARGS
       },
       required: ['text']
     }
@@ -176,7 +182,7 @@ export const agentToolDeclarations = [
   },
   {
     name: 'update_task',
-    description: 'Update a task: text, completion, due date/time, or its reminder (set remind_minutes_before to -1 to remove the reminder).',
+    description: 'Update a task: text, completion, due date/time, repeat, or its reminder (set remind_minutes_before to -1 to remove the reminder). Completing a repeating task finishes this time and moves it to the next; any other change applies to every coming time.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -187,7 +193,8 @@ export const agentToolDeclarations = [
         due_time: { type: 'STRING', description: 'New due time, e.g. "15:00"' },
         remind_minutes_before: { type: 'NUMBER', description: 'Alert this many minutes before the due time (0 = at the due time). Needs a due date.' },
         remind_at: { type: 'STRING', description: 'Exact alert time instead, e.g. "today at 7:45pm" or an ISO datetime' },
-        ring: RING_ARG
+        ring: RING_ARG,
+        ...REPEAT_ARGS
       },
       required: ['id']
     }
@@ -212,14 +219,15 @@ export const agentToolDeclarations = [
         description: { type: 'STRING', description: 'Optional description or agenda details' },
         remind_minutes_before: { type: 'NUMBER', description: 'Notify the user\'s phone this many minutes before the start, e.g. 60 for "an hour before" (0 = at the start)' },
         remind_at: { type: 'STRING', description: 'Exact reminder time instead, e.g. "today at 7:45pm"' },
-        ring: RING_ARG
+        ring: RING_ARG,
+        ...REPEAT_ARGS
       },
       required: ['title', 'start_time']
     }
   },
   {
     name: 'update_calendar_event',
-    description: 'Change a calendar event: move it, rename it, or add, change or remove its reminder. Only send what changes. Get the id from list_calendar_events.',
+    description: 'Change a calendar event: move it, rename it, make it repeat, or add, change or remove its reminder. A change applies to every time a repeating event happens. Only send what changes. Get the id from list_calendar_events.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -231,7 +239,8 @@ export const agentToolDeclarations = [
         description: { type: 'STRING', description: 'New description' },
         remind_minutes_before: { type: 'NUMBER', description: 'Notify the user\'s phone this many minutes before the start (0 = at the start, -1 = remove the reminder)' },
         remind_at: { type: 'STRING', description: 'Exact reminder time instead, e.g. "today at 7:45pm"' },
-        ring: RING_ARG
+        ring: RING_ARG,
+        ...REPEAT_ARGS
       },
       required: ['id']
     }
@@ -547,6 +556,21 @@ function reminderArgs(args: Record<string, any>, zone: string): { reminder_minut
   return {}
 }
 
+// "weekdays" or "mon,wed" → the rule Muse stores; undefined = leave it alone.
+export function repeatArg(args: Record<string, any>, zone: string, current: string | null = null): string | null | undefined {
+  const text = typeof args.repeat === 'string' ? args.repeat.trim().toLowerCase() : '', until = typeof args.repeat_until === 'string' ? args.repeat_until.trim() : ''
+  if (['none', 'never', 'no'].includes(text)) return null
+  if (!text && (!until || !current)) return undefined
+  const named: Record<string, string> = { daily: 'FREQ=DAILY', weekdays: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', weekly: 'FREQ=WEEKLY', monthly: 'FREQ=MONTHLY', yearly: 'FREQ=YEARLY' }
+  const days = text.split(/[\s,]+/).map(day => ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'].find(short => /^(mon|tue|wed|thu|fri|sat|sun)[a-z]*$/.test(day) && day.startsWith(short)))
+  const rule = !text ? current!.replace(/;UNTIL=\d+/, '') : named[text] ?? (days.every(Boolean) ? `FREQ=WEEKLY;BYDAY=${days.join(',').toUpperCase()}` : null)
+  if (!rule) throw new Error(`Muse cannot repeat "${args.repeat}". It can repeat daily, on weekdays, weekly on chosen days, monthly or yearly. Nothing was saved. Tell the user.`)
+  if (!until) return rule
+  const last = resolveDueDate(until, zone)
+  if (!last) throw new Error(`Could not understand the end date "${args.repeat_until}". Nothing was saved.`)
+  return `${rule};UNTIL=${last.replaceAll('-', '')}`
+}
+
 // So the assistant doesn't promise a notification that will not come.
 async function reminderDelivery(userId: string, row: { reminder_at: string | null; reminder_ring: boolean }) {
   if (!row.reminder_at) return row.reminder_ring ? { reminder_delivery: 'No reminder time is set, so nothing will ring. Set remind_minutes_before or remind_at.' } : {}
@@ -795,23 +819,22 @@ export async function executeAgentTool(
           noteId = linked.id
         }
 
-        const { data, error } = await supabase
+        const { data: saved, error } = await supabase
           .from('tasks')
           .insert({
             user_id: userId,
             text,
             completed: false,
-            due_date: dueDate,
-            due_time: dueTime,
             priority,
             note_id: noteId,
             reminder_ring: args.ring === true,
-            ...resolveReminder({ due_date: dueDate, due_time: dueTime, ...reminderArgs(args, zone) }, null, zone)
+            ...taskChanges({ due_date: dueDate, due_time: dueTime, ...reminderArgs(args, zone), repeat: repeatArg(args, zone) ?? null }, null, zone, { ahead: true })
           })
           .select()
           .single()
 
         if (error) throw error
+        const data = showTask(saved, zone)
         return {
           toolName: name,
           args,
@@ -829,20 +852,20 @@ export async function executeAgentTool(
       }
 
       case 'list_tasks': {
-        let q = supabase.from('tasks').select('*').eq('user_id', userId).order('created_at', { ascending: false })
+        let q = supabase.from('tasks').select('*').eq('user_id', userId).order('created_at', { ascending: false }), day: string | null = null
         if (typeof args.due_date === 'string') {
-          const parsed = resolveDueDate(args.due_date, zone)
-          if (parsed) q = q.eq('due_date', parsed)
+          day = resolveDueDate(args.due_date, zone)
+          if (day) q = q.or(`due_date.eq.${day},repeat.not.is.null`)
         }
         if (typeof args.completed === 'boolean') {
           q = q.eq('completed', args.completed)
         }
-        const { data, error } = await q.limit(20)
+        const { data, error } = await (day ? q : q.limit(20))
         if (error) throw error
         return {
           toolName: name,
           args,
-          result: { tasks: data || [] }
+          result: { tasks: showTasks(data || [], zone, day).slice(0, 20) }
         }
       }
 
@@ -863,22 +886,19 @@ export async function executeAgentTool(
         }
         if (args.remind_minutes_before < 0) patch.reminder_ring = false // reminder removed
         else if (typeof args.ring === 'boolean') patch.reminder_ring = args.ring
+        const { data: current, error: currentError } = await supabase.from('tasks').select('*').eq('id', id).eq('user_id', userId).maybeSingle()
+        if (currentError) throw currentError
+        if (!current) throw new Error('Task not found.')
+        const repeat = repeatArg(args, zone, current.repeat)
         const reminder = reminderArgs(args, zone)
-        if (Object.keys(reminder).length || patch.due_date !== undefined || patch.due_time !== undefined) {
-          const { data: current } = await supabase.from('tasks').select('due_date, due_time, reminder_minutes_before, reminder_at').eq('id', id).eq('user_id', userId).maybeSingle()
-          if (!current) throw new Error('Task not found.')
-          Object.assign(patch, resolveReminder({ ...patch, ...reminder }, current, zone))
-        }
-
-        const { data, error } = await supabase
-          .from('tasks')
-          .update(patch)
-          .eq('id', id)
-          .eq('user_id', userId)
-          .select()
-          .single()
+        // A new reminder time for a repeating task is a change, not a snooze.
+        const changes = taskChanges({ ...patch, ...reminder, ...(repeat !== undefined ? { repeat } : reminder.reminder_at ? { due_date: showTask(current, zone).due_date ?? undefined } : {}) }, current, zone)
+        const { data: saved, error } = Object.keys(changes).length
+          ? await supabase.from('tasks').update(changes).eq('id', id).eq('user_id', userId).select().single()
+          : { data: current, error: null }
 
         if (error) throw error
+        const data = showTask(saved, zone)
         return {
           toolName: name,
           args,
@@ -914,23 +934,22 @@ export async function executeAgentTool(
         const location = typeof args.location === 'string' ? args.location : ''
         const description = typeof args.description === 'string' ? args.description : ''
 
-        const { data, error } = await supabase
+        const { data: saved, error } = await supabase
           .from('events')
           .insert({
             user_id: userId,
             title,
-            start_time: startDate.toISOString(),
-            end_time: endDate ? endDate.toISOString() : null,
             all_day: allDay,
             location,
             description,
             reminder_ring: args.ring === true,
-            ...resolveEventReminder({ start_time: startDate.toISOString(), ...reminderArgs(args, zone) }, null)
+            ...eventChanges({ start_time: startDate.toISOString(), end_time: endDate ? endDate.toISOString() : null, ...reminderArgs(args, zone), repeat: repeatArg(args, zone) ?? null }, null, zone)
           })
           .select()
           .single()
 
         if (error) throw error
+        const data = showEvent(saved, zone)
         return {
           toolName: name,
           args,
@@ -949,7 +968,7 @@ export async function executeAgentTool(
 
       case 'update_calendar_event': {
         const id = String(args.id)
-        const { data: current, error: currentError } = await supabase.from('events').select('start_time, end_time, reminder_minutes_before').eq('id', id).eq('user_id', userId).maybeSingle()
+        const { data: current, error: currentError } = await supabase.from('events').select('*').eq('id', id).eq('user_id', userId).maybeSingle()
         if (currentError) throw currentError
         if (!current) throw new Error('Event not found.')
 
@@ -970,11 +989,15 @@ export async function executeAgentTool(
           if (!args.end_time && current.end_time) patch.end_time = new Date(start.getTime() + Date.parse(current.end_time) - Date.parse(current.start_time)).toISOString()
         }
         if (args.end_time) when('end_time', new Date(patch.start_time ?? current.start_time))
-        Object.assign(patch, resolveEventReminder({ ...(patch.start_time ? { start_time: patch.start_time } : {}), ...reminderArgs(args, zone) }, current))
+        const repeat = repeatArg(args, zone, current.repeat), reminder = reminderArgs(args, zone)
+        Object.assign(patch, reminder, repeat === undefined ? {} : { repeat })
         if (!Object.keys(patch).length) throw new Error('Nothing to change was given.')
+        // A new reminder time for a repeating event is a change, not a snooze.
+        if (current.repeat && reminder.reminder_at) patch.start_time ??= expandEvents([current], {}, zone)[0]?.start_time ?? current.start_time
 
-        const { data, error } = await supabase.from('events').update(patch).eq('id', id).eq('user_id', userId).select().single()
+        const { data: saved, error } = await supabase.from('events').update(eventChanges(patch, current, zone)).eq('id', id).eq('user_id', userId).select().single()
         if (error) throw error
+        const data = showEvent(saved, zone)
         return {
           toolName: name,
           args,
@@ -984,21 +1007,13 @@ export async function executeAgentTool(
       }
 
       case 'list_calendar_events': {
-        let q = supabase.from('events').select('*').eq('user_id', userId).order('start_time', { ascending: true })
-        if (args.from) {
-          const { date } = resolveDateTime(String(args.from), zone)
-          if (date) q = q.gte('start_time', date.toISOString())
-        }
-        if (args.to) {
-          const { date } = resolveDateTime(String(args.to), zone)
-          if (date) q = q.lte('start_time', date.toISOString())
-        }
-        const { data, error } = await q.limit(20)
-        if (error) throw error
+        const from = args.from ? resolveDateTime(String(args.from), zone).date : null
+        const to = args.to ? resolveDateTime(String(args.to), zone).date : null
+        const events = await eventsBetween(userId, from ?? undefined, to ?? undefined, zone)
         return {
           toolName: name,
           args,
-          result: { events: data || [] }
+          result: { events: events.slice(0, 20) }
         }
       }
 
@@ -1498,10 +1513,8 @@ export async function executeAgentTool(
           throw new Error(`Could not find any task matching "${args.text_query || args.id}".`)
         }
 
-        if (!targetText) {
-          const { data } = await supabase.from('tasks').select('text').eq('id', targetId).eq('user_id', userId).single()
-          targetText = data?.text || 'Task'
-        }
+        const { data: target } = await supabase.from('tasks').select('text, repeat').eq('id', targetId).eq('user_id', userId).maybeSingle()
+        targetText = (target?.text || targetText || 'Task') + (target?.repeat ? ' (every time it repeats)' : '')
 
         if (!options.confirmed) return confirmationRequest(userId, name, args, { id: targetId, title: targetText, itemType: 'Task', status: 'Delete' })
         const { error } = await supabase.from('tasks').delete().eq('id', targetId).eq('user_id', userId)
@@ -1547,10 +1560,8 @@ export async function executeAgentTool(
           throw new Error(`Could not find any calendar event matching "${args.title_query || args.id}".`)
         }
 
-        if (!targetTitle) {
-          const { data } = await supabase.from('events').select('title').eq('id', targetId).eq('user_id', userId).single()
-          targetTitle = data?.title || 'Calendar Event'
-        }
+        const { data: target } = await supabase.from('events').select('title, repeat').eq('id', targetId).eq('user_id', userId).maybeSingle()
+        targetTitle = (target?.title || targetTitle || 'Calendar Event') + (target?.repeat ? ' (every time it repeats)' : '')
 
         if (!options.confirmed) return confirmationRequest(userId, name, args, { id: targetId, title: targetTitle, itemType: 'Calendar Event', status: 'Delete' })
         const { error } = await supabase.from('events').delete().eq('id', targetId).eq('user_id', userId)

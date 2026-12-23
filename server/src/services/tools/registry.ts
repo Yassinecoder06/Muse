@@ -1,4 +1,4 @@
-import { agentToolDeclarations, executeAgentTool, type ToolExecutionResult } from '../agent-tools.service.js'
+import { REPEAT_ARGS, agentToolDeclarations, executeAgentTool, type ToolExecutionResult } from '../agent-tools.service.js'
 import { jobs as aiJobs } from '../ai-job.service.js'
 import { getJob, jobView, settleWithin, startJob } from './jobs.js'
 import { normalizeSchema, objectSchema } from './schema.js'
@@ -86,7 +86,9 @@ const taskItemSchema: JSONSchema = {
     due_time: { type: 'string', description: 'Due time, e.g. "15:00" or "3pm"' },
     priority: { type: 'string', enum: ['low', 'medium', 'high'] },
     remind_minutes_before: { type: 'number', description: 'Remind this many minutes before the due time' },
-    ring: { type: 'boolean', description: 'true = ring the phone like an alarm until dismissed' }
+    ring: { type: 'boolean', description: 'true = ring the phone like an alarm until dismissed' },
+    repeat: { type: 'string', description: REPEAT_ARGS.repeat.description },
+    repeat_until: { type: 'string', description: REPEAT_ARGS.repeat_until.description }
   },
   required: ['text']
 }

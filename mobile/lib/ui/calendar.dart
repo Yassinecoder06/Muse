@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../data/models.dart';
 import '../data/store.dart';
+import '../data/summary.dart';
 import 'entry_tile.dart';
 import 'theme.dart';
-import 'today.dart';
 
 /// The six weeks shown for [month], starting on Monday like the web calendar.
 List<DateTime> monthGrid(DateTime month) {
@@ -52,7 +52,7 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Widget _cell(BuildContext context, DateTime day, DateTime month, double height) {
     final scheme = Theme.of(context).colorScheme, today = day == dayOf(DateTime.now()), chosen = day == widget.day, inside = day.month == month.month;
-    final here = [for (final e in widget.store.entries) if (onDay(e, day)) e];
+    final here = [for (final e in widget.store.entries) ...e.onDay(day, DateTime.now())];
     final types = [for (final t in const [EntryType.event, EntryType.task, EntryType.alarm]) if (here.any((e) => e.type == t && !e.done)) t];
     return Expanded(
       child: Semantics(
@@ -86,7 +86,7 @@ class _CalendarPageState extends State<CalendarPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final list = [for (final e in widget.store.entries) if (onDay(e, widget.day)) e]..sort(byTime);
+    final list = [for (final e in widget.store.entries) ...e.onDay(widget.day, DateTime.now())]..sort(byTime);
     const row = 50.0;
     final weeks = monthGrid(_shown).length ~/ 7;
     return ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 0, 16, 96), children: [
@@ -118,7 +118,7 @@ class _CalendarPageState extends State<CalendarPage> {
       ),
       SectionTitle(dayName(widget.day)),
       if (list.isEmpty) Padding(padding: const EdgeInsets.all(4), child: Text('Nothing on this day. Tap + to add something.', style: TextStyle(color: scheme.onSurfaceVariant))),
-      for (final e in list) EntryTile(widget.store, e, key: ValueKey(e.id)),
+      for (final e in list) EntryTile(widget.store, e, key: ValueKey(e.key)),
     ]);
   }
 }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../data/alarms.dart';
 import '../data/api.dart';
+import '../data/models.dart';
 import '../data/store.dart';
+import '../data/summary.dart';
 import 'theme.dart';
 
 class SignInPage extends StatefulWidget {
@@ -198,7 +200,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  String? _sound;
+  String? _sound, _summary;
 
   @override
   void initState() {
@@ -208,7 +210,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _read() async {
     final uri = await widget.store.db.get('sound'), name = await Phone.call<String>('soundName', uri ?? 'content://settings/system/alarm_alert');
-    if (mounted) setState(() => _sound = name ?? 'Phone’s alarm sound');
+    final summary = await widget.store.db.get('summary') ?? summaryDefault;
+    if (mounted) setState(() { _sound = name ?? 'Phone’s alarm sound'; _summary = summary; });
   }
 
   Future<void> _pick() async {
@@ -217,6 +220,18 @@ class _SettingsPageState extends State<SettingsPage> {
     await widget.store.db.set('sound', uri);
     await widget.store.refresh(); // sets every alarm again with the new sound
     await _read();
+  }
+
+  Future<void> _setSummary(String value) async {
+    await widget.store.db.set('summary', value);
+    await _read();
+    await widget.store.refresh(); // sets the coming mornings again
+  }
+
+  Future<void> _pickSummary() async {
+    final (hour, minute) = parseClock(_summary) ?? (8, 0);
+    final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: hour, minute: minute), builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!));
+    if (t != null) await _setSummary(clockKey(DateTime(0, 1, 1, t.hour, t.minute)));
   }
 
   Future<void> _signOut() async {
@@ -246,6 +261,17 @@ class _SettingsPageState extends State<SettingsPage> {
               PhoneChecks(s),
               const SizedBox(height: 12),
               Card(clipBehavior: Clip.antiAlias, child: ListTile(leading: const Icon(Icons.music_note), title: const Text('Alarm sound'), subtitle: Text(_sound ?? ''), trailing: const Icon(Icons.chevron_right), onTap: _pick)),
+              const SectionTitle('Morning summary'),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(children: [
+                  SwitchListTile(
+                    secondary: const Icon(Icons.wb_twilight), title: const Text('Show the day ahead'), subtitle: const Text('One notification each morning. Quiet on days with nothing planned.'),
+                    value: _summary != 'off', onChanged: (on) => _setSummary(on ? summaryDefault : 'off'),
+                  ),
+                  if (_summary != null && _summary != 'off') ListTile(leading: const Icon(Icons.schedule), title: const Text('Time'), trailing: Text(_summary!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)), onTap: _pickSummary),
+                ]),
+              ),
               const SectionTitle('Muse'),
               Card(
                 clipBehavior: Clip.antiAlias,
