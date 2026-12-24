@@ -1,47 +1,24 @@
 # Muse API and system reference
 
-Last reviewed: **2026-08-19**. This reference describes the current
-Compose-managed Nginx, Supabase, SMTP, and Express setup.
+Last reviewed: **2026-12-24**. This reference describes the current
+Compose-managed Nginx, Express and Postgres setup.
 
 ## Architecture
 
 ```text
-┌────────────────────────────────── Browser ──────────────────────────────────┐
-│ React client                                                                  │
-└───────────────┬───────────────────────────────────────┬──────────────────────┘
-                │ /api/*, /uploads/*                    │ /auth|rest|storage|
-                │ Bearer token                           │ realtime/v1/*
-                ▼                                       ▼
-┌──────────────────────────── Docker Nginx :8080 ─────────────────────────────┐
-│ Public entry point · Cloudflare Tunnel may sit in front of this service       │
-└──────────────────────────────┬──────────────────────────────┬───────────────┘
-                               │                              │
-                               ▼                              ▼
-┌─────────────────────── Muse application ────────┐  ┌──── Supabase gateway ──┐
-│ Express API + queued AI worker (`server`)        │  │ Kong (`kong`)          │
-│ • notes, images, documents, reports, exports     │  └──────────┬─────────────┘
-│ • report planner, skills, QC, revisions          │             │
-└───────┬───────────────┬──────────────────┬───────┘     ┌───────┼───────────────┐
-        │               │                  │             ▼       ▼               ▼
-        ▼               ▼                  ▼          GoTrue  PostgREST      Realtime /
-  Ollama Cloud       Qdrant        host Ollama          Auth    / Storage      Storage API
-  chat + reports   note vectors   embeddings                 \      │          /
-        │               │                  ▲                     ▼
-        │               └──────────────────┴──────────── PostgreSQL + Vault
-        │                                  source of truth · named volumes
-        └──────────────── signed-in user's encrypted API key ─────────────────┘
+Browser, Android app ─> Nginx :8080 ─┐
+                                     ├─> Express API + AI worker ─> PostgreSQL (notes, files, keys, search vectors)
+AI apps ─> Cloudflare ─> Nginx :8081 ┘             └──────────────> your AI providers
 ```
 
-**Request ownership:** Nginx is the only browser-facing gateway. Kong owns
-Supabase paths; Express owns Muse `/api/*` paths. Qdrant stores derived note
-vectors only—PostgreSQL stores notes, report inputs, artifacts, and metadata.
+**Request ownership:** Nginx is the only entry point; Express is the only
+service that talks to the database.
 
 During hot-reload development the browser uses Vite at `http://localhost:5174`
 and Express at `http://localhost:3002`. The Docker gateway serves the built
 frontend at `http://localhost:8080`.
 
-All `/api/*` endpoints require `Authorization: Bearer <GoTrue access token>`
-unless the table below says otherwise.
+All `/api/*` endpoints require the owner's session cookie unless the table below says otherwise.
 
 ## Express API
 
@@ -149,7 +126,7 @@ the plan, QC result, bounded revisions, and stage telemetry with the report.
 | GET | `/api/graph` | `{ nodes: GraphNode[], edges: GraphEdge[] }` |
 
 The graph is **derived, never stored**: nodes come from the signed-in user's
-notes, and edges come from the note embeddings that already live in Qdrant
+notes, and edges come from the note embeddings stored for search
 (cosine similarity above a threshold) plus shared tags. Results are cached for
 30 seconds per user. `GraphNode` is `{ id, title, kind, tags, updated_at }`;
 `GraphEdge` is `{ source, target, strength, reason: "similar"|"tag"|"both" }`.
@@ -170,24 +147,20 @@ after 15 minutes.
 
 | Method | Path | Request | Response |
 | --- | --- | --- | --- |
-| GET | `/api/settings` | — | `{ hasApiKey: boolean }` |
-| PUT | `/api/settings` | `{ apiKey: string }` | `{ hasApiKey: true }` |
-| DELETE | `/api/settings` | — | `{ hasApiKey: false }` |
+| GET | `/api/settings` | — | `{ hasApiKey, hasGeminiKey, hasOllamaKey, activeProvider }` |
 
-The API validates the key before saving. It is never returned to the browser;
-it is stored in Supabase Vault and only the Express service-role client can use
-the Vault RPC functions.
+Keys are added per provider (`/api/ai/providers`). They are stored encrypted with
+`DATA_ENCRYPTION_KEY` and never returned to the browser.
 
 ## Secure Vault and passkeys
 
-Most authenticated endpoints accept either the normal Supabase Bearer token or
-the Secure, HttpOnly `muse_session` cookie issued after password or passkey
+Authenticated endpoints need the Secure, HttpOnly `muse_session` cookie issued after password or passkey
 authentication. Passkeys are optional. The passkey private key and recovery
 AES key are never API inputs.
 
 | Method | Path | Request | Response |
 | --- | --- | --- | --- |
-| POST | `/api/auth/session` | Supabase-authenticated request | Creates fallback Muse session cookie |
+| POST | `/api/auth/session` | Session | Renews the session cookie |
 | GET | `/api/auth/session` | Session/Bearer | Current authenticated account and method |
 | DELETE | `/api/auth/session` | — | Clears Muse session cookie |
 | GET | `/api/vault` | Session/Bearer | Vault setup, migration, passkey-count metadata and encrypted vault check |
@@ -219,33 +192,19 @@ job, report, embedding, or prompt/result database row; decrypted request data
 exists only during the HTTP request. The client displays progress immediately
 and applies a returned patch only after user acceptance for specialized notes.
 
-## Database API
-
-PostgREST and GoTrue answer only on Nginx's inner port 8000, for the Express server. `/rest/v1` and
-`/auth/v1` are not served to browsers, and the database gives the public (`anon`) and `authenticated`
-roles no access (migration 029).
-
 ## Data, migrations, and persistence
 
 | Resource | Docker volume or source | Purpose |
 | --- | --- | --- |
-| PostgreSQL | `muse_postgres-data` | Auth, notes, uploaded research text, research artifacts, tasks, jobs, images, and Vault data |
-| pgsodium root key | `docker/pgsodium_root.key` (host file, bind-mounted read-only) | Persistent root key for Vault encryption |
-| Storage | `muse_storage-data` | Supabase Storage service data |
-| Qdrant | `muse_qdrant-data` | Note embeddings and metadata |
-| Supabase roles | `docker/supabase/roles.sql` | Internal database login roles |
-| App migrations | `supabase/migrations/001_initial.sql` through `010_specialized_notes.sql` | App tables, images, report pipeline data, telemetry, encrypted API-key RPCs, document scanning, vault, calendar/tasks, and specialized notes |
-
-The database initialization mounts all migrations. For a healthy existing
-database that predates a migration, apply it once with `psql`. Do not delete
-`docker/pgsodium_root.key` separately from `muse_postgres-data`; saved Vault
-secrets depend on both.
+| PostgreSQL | `muse_db-data` | Everything: notes, tasks, events, chats, images, jobs, keys, search vectors |
+| App migrations | `database/NNN_*.sql` | Applied by the one-shot `migrate` service on every `docker compose up` |
+| Old database | `muse_postgres-data` | Muse 1.1 and older; only read by `scripts/move_from_supabase.sh` |
 
 ## Encryption at rest
 
 Every piece of user text — note titles, content, summaries, research-document
-text, research artifacts — is encrypted with **AES-256-GCM** by the Express
-server before it is written to Postgres or Qdrant, and decrypted again on
+text, research artifacts, provider keys — is encrypted with **AES-256-GCM** by the Express
+server before it is written to Postgres, and decrypted again on
 read. The key is `DATA_ENCRYPTION_KEY` in the root `.env` (64 hex chars).
 See `README.md → Encryption at rest` for the format, the one-time backfill
 script, and backup requirements.
@@ -255,22 +214,17 @@ script, and backup requirements.
 | Service | Host port | Purpose |
 | --- | --- | --- |
 | `nginx` | `127.0.0.1:8080` | Built React client and reverse proxy |
-| `kong` | `127.0.0.1:8000`, `8443` | Supabase API gateway |
-| `studio` | `127.0.0.1:54323` | Supabase Studio |
-| `qdrant` | `127.0.0.1:6333`, `6334` | Vector database |
-| `db`, `auth`, `rest`, `storage`, `realtime`, `meta`, `mailer-templates` | Internal only | Supabase services and email templates |
+| `server` | Internal only | Express API and AI worker |
+| `db` | Internal only | PostgreSQL |
 
 `PUBLIC_URL` must be the exact browser origin served by the Nginx gateway. It
-is used at Nginx build time, by GoTrue for email links, and by Express CORS.
-After changing it, rebuild Nginx and recreate Auth:
+is used by Express for CORS, cookies and passkeys. After changing it:
 
 ```bash
-docker compose up -d --build nginx
-docker compose up -d --force-recreate auth
+docker compose up -d server
 ```
 
-The Nginx configuration is `docker/nginx/default.conf`. The Supabase Kong
-configuration and database role script are in `docker/supabase`.
+The Nginx configuration is `docker/nginx/default.conf`.
 
 ## AI pipeline
 
@@ -281,6 +235,5 @@ signed-in user's encrypted Ollama Cloud API key. Embeddings stay local at
 `OLLAMA_EMBEDDING_BASE_URL` using `nomic-embed-text` (768 dimensions), so
 semantic search does not spend cloud quota.
 
-Qdrant stores vectors and compact metadata only; PostgreSQL remains the source
-of truth for note content. If the embedding dimension changes, delete the
-derived `notes` collection and restart the API so it is recreated.
+Search vectors live in `note_vectors`, per embedding model. They can be rebuilt
+from the notes at any time: choose the embedding model again in Settings.
