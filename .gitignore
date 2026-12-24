@@ -4,7 +4,6 @@ dist
 .env
 .env.*
 *.log
-supabase/.temp
 server/uploads/
 docker/pgsodium_root*.key
 backup/

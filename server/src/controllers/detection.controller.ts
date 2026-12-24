@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express'
 import { chronoReference, localDateString, requestTimezone } from '../utils/timezone.js'
 import * as chrono from 'chrono-node'
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 import { settings } from '../services/settings.repository.js'
 import { notes } from '../services/note.repository.js'
 import { complete } from '../services/ai.service.js'
@@ -210,7 +210,7 @@ export async function applyDetections(req: Request, res: Response, next: NextFun
     // in vault_records, so linking them broke the events/tasks foreign key.
     let noteId: string | null = null
     if (typeof requestedNoteId === 'string' && /^[0-9a-f-]{36}$/i.test(requestedNoteId)) {
-      const { data: owned } = await supabase.from('notes').select('id').eq('id', requestedNoteId).eq('user_id', req.userId!).maybeSingle()
+      const { data: owned } = await db.from('notes').select('id').eq('id', requestedNoteId).eq('user_id', req.userId!).maybeSingle()
       noteId = owned?.id ?? null
     }
     const events = Array.isArray(req.body.events) ? req.body.events : []
@@ -244,7 +244,7 @@ export async function applyDetections(req: Request, res: Response, next: NextFun
         }
       })
 
-      const { data, error } = await supabase.from('events').insert(eventsPayload).select('id')
+      const { data, error } = await db.from('events').insert(eventsPayload).select('id')
       if (error) throw error
       addedEvents = data ? data.length : events.length
     }
@@ -271,7 +271,7 @@ export async function applyDetections(req: Request, res: Response, next: NextFun
         }
       })
 
-      const { data, error } = await supabase.from('tasks').insert(tasksPayload).select('id')
+      const { data, error } = await db.from('tasks').insert(tasksPayload).select('id')
       if (error) throw error
       addedTasks = data ? data.length : tasks.length
     }

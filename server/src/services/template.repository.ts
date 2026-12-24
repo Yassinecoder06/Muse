@@ -1,9 +1,9 @@
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 import type { SpecializedTemplate } from '../types/index.js'
 
 export const templates = {
   async list(userId: string): Promise<SpecializedTemplate[]> {
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('specialized_templates')
       .select('*')
       .eq('user_id', userId)
@@ -16,7 +16,7 @@ export const templates = {
   },
 
   async get(userId: string, id: string): Promise<SpecializedTemplate> {
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('specialized_templates')
       .select('*')
       .eq('id', id)
@@ -40,7 +40,7 @@ export const templates = {
       sync_with_calendar?: boolean
     }
   ): Promise<SpecializedTemplate> {
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('specialized_templates')
       .insert({
         user_id: userId,
@@ -80,7 +80,7 @@ export const templates = {
     if (input.color !== undefined) payload.color = input.color
     if (input.sync_with_calendar !== undefined) payload.sync_with_calendar = input.sync_with_calendar
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('specialized_templates')
       .update(payload)
       .eq('id', id)
@@ -95,7 +95,7 @@ export const templates = {
   },
 
   async delete(userId: string, id: string): Promise<void> {
-    const { error } = await supabase
+    const { error } = await db
       .from('specialized_templates')
       .delete()
       .eq('id', id)

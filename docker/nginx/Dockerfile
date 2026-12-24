@@ -20,6 +20,5 @@ FROM nginx:1.27-alpine
 
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY docker/nginx/public.conf /etc/nginx/conf.d/public.conf
-COPY docker/nginx/internal.conf /etc/nginx/conf.d/internal.conf
 EXPOSE 8081
 COPY --from=client-build /app/client/dist /usr/share/nginx/html

@@ -12,7 +12,8 @@ RUN npm config set fetch-retries 5 && \
 
 COPY server server
 RUN npm run build -w server
-RUN npm prune --omit=dev
+# npm puts a package here instead of the root when versions differ.
+RUN npm prune --omit=dev && mkdir -p server/node_modules
 
 FROM node:22-alpine
 
@@ -23,6 +24,7 @@ COPY package.json package-lock.json ./
 COPY client/package.json client/package.json
 COPY server/package.json server/package.json
 COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/server/node_modules ./server/node_modules
 COPY --from=build /app/server/dist server/dist
 
 EXPOSE 3002

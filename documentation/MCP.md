@@ -8,7 +8,6 @@ Public connector endpoint:
 ```text
 https://muse-mcp.example.com/mcp
 ```
-(For multi-tenant stack `user2`: `https://muse2-mcp.example.com/mcp`)
 
 ---
 
@@ -51,7 +50,7 @@ A CLI-created tunnel has no dashboard ingress; the compose service passes `--url
 2. In Cloudflare, navigate to **Zero Trust** &rarr; **Networks** &rarr; **Tunnels**.
 3. Click **Create a tunnel**.
 4. Select **Cloudflared** as the connector type and click **Next**.
-5. Give the tunnel a name, e.g. `muse-tunnel` (or `muse2-tunnel` for user2), and click **Save tunnel**.
+5. Give the tunnel a name, e.g. `muse-tunnel`, and click **Save tunnel**.
 
 ### Step 2: Retrieve Tunnel Token
 Under the installation instructions, look for the command snippet:
@@ -70,7 +69,7 @@ CLOUDFLARE_TUNNEL_TOKEN=eyJh...your-token-here...
 In the Cloudflare tunnel management tab:
 1. Go to the **Public Hostname** tab and click **Add a public hostname**.
 2. Configure:
-   - **Subdomain**: `muse-mcp` (or `muse2-mcp` for user2)
+   - **Subdomain**: `muse-mcp`
    - **Domain**: `example.com`
    - **Path**: leave empty
    - **Service Type**: `HTTP`

@@ -1,5 +1,5 @@
 import { randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto'
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 import { env } from '../utils/env.js'
 
 // Muse runs as a single-owner, local-first app. The owner unlocks the API with
@@ -52,7 +52,7 @@ function newSetupCode() {
 async function load(): Promise<OwnerRow | null> {
   if (cached !== undefined) return cached
   loading ??= (async () => {
-    const { data, error } = await supabase.from('app_owner').select('passphrase_hash, session_salt').eq('id', 1).maybeSingle()
+    const { data, error } = await db.from('app_owner').select('passphrase_hash, session_salt').eq('id', 1).maybeSingle()
     if (error) throw error
     cached = data as OwnerRow | null
     return cached
@@ -82,7 +82,7 @@ export const owner = {
     if (!setupCode || !codesMatch(code, setupCode)) throw new OwnerError('That setup code is not correct. Find it in the Muse server log.', 403)
     const row = { id: 1, passphrase_hash: await hashPassphrase(passphrase), session_salt: randomBytes(32).toString('base64url') }
     if (!persistDisabledForTests) {
-      const { error } = await supabase.from('app_owner').insert(row)
+      const { error } = await db.from('app_owner').insert(row)
       if (error) throw error.code === '23505' ? new OwnerError('Muse already has an owner passphrase.', 409) : error
     }
     cached = { passphrase_hash: row.passphrase_hash, session_salt: row.session_salt }
@@ -97,7 +97,7 @@ export const owner = {
     const newHash = await hashPassphrase(newPassphrase)
     const newSalt = randomBytes(32).toString('base64url')
     if (!persistDisabledForTests) {
-      const { error } = await supabase.from('app_owner').update({
+      const { error } = await db.from('app_owner').update({
         passphrase_hash: newHash,
         session_salt: newSalt
       }).eq('id', 1)
@@ -117,7 +117,7 @@ export const owner = {
     const newHash = await hashPassphrase(newPassphrase)
     const newSalt = randomBytes(32).toString('base64url')
     if (!persistDisabledForTests) {
-      const { error } = await supabase.from('app_owner').update({
+      const { error } = await db.from('app_owner').update({
         passphrase_hash: newHash,
         session_salt: newSalt
       }).eq('id', 1)

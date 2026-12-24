@@ -1,4 +1,4 @@
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 import type { UndoSnapshot } from './ports.js'
 
 // Raw rows are captured exactly as stored (encrypted columns stay encrypted),
@@ -7,7 +7,7 @@ import type { UndoSnapshot } from './ports.js'
 type Loader = (userId: string, id: string | null) => Promise<UndoSnapshot[]>
 
 async function rows(table: string, query: (q: any) => any): Promise<Record<string, unknown>[]> {
-  const { data, error } = await query(supabase.from(table).select('*'))
+  const { data, error } = await query(db.from(table).select('*'))
   if (error) throw error
   return (data ?? []) as Record<string, unknown>[]
 }

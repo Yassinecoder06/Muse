@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai'
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 import { settings } from './settings.repository.js'
 import {
   agentToolDeclarations,
@@ -229,7 +229,7 @@ export async function runAgentConversation({
     }
   }
 
-  const { data: userMsg, error: userMsgErr } = await supabase
+  const { data: userMsg, error: userMsgErr } = await db
     .from('chat_messages')
     .insert({
       session_id: sessionId,
@@ -243,7 +243,7 @@ export async function runAgentConversation({
   if (userMsgErr) throw userMsgErr
 
   // 1b. Check session context for active note
-  const { data: sessionData } = await supabase
+  const { data: sessionData } = await db
     .from('chat_sessions')
     .select('context_type, context_id')
     .eq('id', sessionId)
@@ -259,7 +259,7 @@ export async function runAgentConversation({
   }
 
   // 2. Load active memories for user
-  const { data: memoryRows } = await supabase
+  const { data: memoryRows } = await db
     .from('user_memories')
     .select('fact, category')
     .eq('user_id', userId)
@@ -272,7 +272,7 @@ export async function runAgentConversation({
 
   // 3. Load the most recent messages (newest first from the DB, then put back
   // in chronological order). The current user message is the last one.
-  const { data: recentRows } = await supabase
+  const { data: recentRows } = await db
     .from('chat_messages')
     .select('role, content, tool_calls, tool_results')
     .eq('session_id', sessionId)
@@ -608,7 +608,7 @@ To generate and edit images with Gemini Nano Banana, please enable billing on yo
   }
 
   // 5. Save assistant response to chat_messages
-  const { data: assistantMsg, error: assistantMsgErr } = await supabase
+  const { data: assistantMsg, error: assistantMsgErr } = await db
     .from('chat_messages')
     .insert({
       session_id: sessionId,
@@ -626,7 +626,7 @@ To generate and edit images with Gemini Nano Banana, please enable billing on yo
 
   // 6. Update session updated_at and generate title if default
   let sessionTitle: string | undefined
-  const { data: currentSession } = await supabase
+  const { data: currentSession } = await db
     .from('chat_sessions')
     .select('title, created_at, updated_at')
     .eq('id', sessionId)
@@ -635,13 +635,13 @@ To generate and edit images with Gemini Nano Banana, please enable billing on yo
   if (currentSession && (currentSession.title === 'New Conversation' || !currentSession.title.trim())) {
     const rawWords = messageText.replace(/[^\w\s]/g, '').trim().split(/\s+/).slice(0, 5).join(' ')
     const generatedTitle = rawWords ? rawWords.charAt(0).toUpperCase() + rawWords.slice(1) : 'Discussion'
-    await supabase
+    await db
       .from('chat_sessions')
       .update({ title: generatedTitle, updated_at: new Date().toISOString() })
       .eq('id', sessionId)
     sessionTitle = generatedTitle
   } else {
-    await supabase
+    await db
       .from('chat_sessions')
       .update({ updated_at: new Date().toISOString() })
       .eq('id', sessionId)

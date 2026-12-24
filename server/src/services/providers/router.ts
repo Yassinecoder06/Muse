@@ -67,7 +67,7 @@ export async function hasChatModel(userId: string, requested?: string): Promise<
 
 /**
  * Which vector space notes live in. Different embedding models make
- * incompatible vectors, so each model gets its own Qdrant collection. The
+ * incompatible vectors, so each model keeps its own set of vectors. The
  * identity uses the provider address + model (not the provider id), so
  * removing and re-adding the same provider keeps the index.
  */

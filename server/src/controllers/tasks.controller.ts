@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express'
 import { z } from 'zod'
-import { existingRow, supabase } from '../supabase/client.js'
+import { db, existingRow } from '../db.js'
 import { RepeatError, addDays, anchorRule, finishTask, nextDay, reopenTask, showTask, taskDay, type RepeatingTask } from '../utils/repeat.js'
 import { localDateString, parseClock, reminderInstant, requestTimezone } from '../utils/timezone.js'
 
@@ -111,7 +111,7 @@ export function showTasks<T extends RepeatingTask>(rows: T[], zone: string, day?
 
 export async function listTasks(req: Request, res: Response, next: NextFunction) {
   try {
-    let query = supabase
+    let query = db
       .from('tasks')
       .select('*')
       .eq('user_id', req.userId!)
@@ -120,7 +120,7 @@ export async function listTasks(req: Request, res: Response, next: NextFunction)
       .order('created_at', { ascending: false })
 
     const day = req.query.due_date === undefined ? null : z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(req.query.due_date)
-    if (day) query = query.or(`due_date.eq.${day},repeat.not.is.null`)
+    if (day) query = query.where('(due_date = ? or repeat is not null)', day)
 
     const { data, error } = await query
     if (error) throw error
@@ -133,7 +133,7 @@ export async function listTasks(req: Request, res: Response, next: NextFunction)
 export async function createTask(req: Request, res: Response, next: NextFunction) {
   try {
     const body = taskSchema.parse(req.body)
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('tasks')
       .insert({
         id: body.id,
@@ -163,7 +163,7 @@ export async function updateTask(req: Request, res: Response, next: NextFunction
     const id = z.string().uuid().parse(req.params.id)
     const body = taskSchema.omit({ id: true }).partial().parse(req.body)
 
-    const { data: current, error: currentError } = await supabase
+    const { data: current, error: currentError } = await db
       .from('tasks')
       .select('*')
       .eq('id', id)
@@ -175,7 +175,7 @@ export async function updateTask(req: Request, res: Response, next: NextFunction
     const changes = taskChanges(body, current, requestTimezone(req))
     // Nothing left to do, such as "done" sent twice for the same day.
     if (!Object.keys(changes).length) return res.json(showTask(current, requestTimezone(req)))
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('tasks')
       .update(changes)
       .eq('id', id)
@@ -193,7 +193,7 @@ export async function updateTask(req: Request, res: Response, next: NextFunction
 export async function deleteTask(req: Request, res: Response, next: NextFunction) {
   try {
     const id = z.string().uuid().parse(req.params.id)
-    const { error } = await supabase
+    const { error } = await db
       .from('tasks')
       .delete()
       .eq('id', id)

@@ -1,14 +1,11 @@
-import { qdrant, ensureCollection } from '../qdrant/client.js'
+import { sql } from '../db.js'
 import { ai } from './ai.service.js'
 import { env } from '../utils/env.js'
-import { encrypt } from '../utils/crypto.js'
 import { stripImages } from '../utils/images.js'
 import { collectionName, embeddingIdentity, embedFor } from './providers/router.js'
 import { providerRepository } from './providers/repository.js'
 import { notes } from './note.repository.js'
 import type { Note } from '../types/index.js'
-
-function pointId(id: string) { return id }
 
 // The embedding model chosen in Settings is used strictly: if it fails we
 // report it rather than fall back, because mixing two models' vectors in one
@@ -32,39 +29,41 @@ export function keywordMatches(all: Pick<Note, 'id' | 'title' | 'content'>[], qu
   return [...scores].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => id)
 }
 
-const userFilter = (userId: string) => ({ must: [{ key: 'userId', match: { value: userId } }] })
-
 export type ReindexStatus = { running: boolean; total: number; done: number; failed: number; collection: string; error?: string }
 const reindexStatus = new Map<string, ReindexStatus>()
 
 export const vectors = {
-  /** The Qdrant collection for this user's current embedding model. */
+  /** Marks which embedding model a vector came from: only vectors of the same one compare. */
   async collectionFor(userId: string) { return collectionName(await embeddingIdentity(userId)) },
 
   async upsertVector(note: Note) {
-    const collection = await this.collectionFor(note.user_id)
+    const model = await this.collectionFor(note.user_id)
     const vector = await embedding(note.user_id, `${note.title}\n${note.summary || ''}\n${stripImages(note.content)}`)
     if (!vector) return
-    await ensureCollection(vector.length, collection)
-    await qdrant.upsert(collection, { wait: true, points: [{ id: pointId(note.id), vector, payload: { userId: note.user_id, noteId: note.id, title: encrypt(note.user_id, note.title), summary: encrypt(note.user_id, note.summary || ''), tags: note.tags } }] })
+    await sql(`insert into note_vectors (note_id, user_id, model, vector) values ($1, $2, $3, $4)
+      on conflict (note_id, model) do update set vector = excluded.vector`, [note.id, note.user_id, model, vector])
   },
 
   async deleteVectors(noteIds: string[], userId: string) {
-    if (!noteIds.length) return
-    // Current collection plus the original one, so switching back finds no ghosts.
-    const collections = new Set([await this.collectionFor(userId), 'notes'])
-    await Promise.all([...collections].map(c => qdrant.delete(c, { wait: true, points: noteIds.map(pointId) }).catch(() => {})))
+    await sql('delete from note_vectors where user_id = $1 and note_id = any($2)', [userId, noteIds])
   },
 
   async deleteVector(noteId: string, userId: string) { await this.deleteVectors([noteId], userId) },
 
   async searchSimilarNotes(userId: string, question: string, limit = env.RAG_TOP_K) {
-    const collection = await this.collectionFor(userId)
+    const model = await this.collectionFor(userId)
     const vector = await embedding(userId, question)
     if (!vector) return keywordMatches(await notes.list(userId, 'all'), question, limit)
-    await ensureCollection(vector.length, collection)
-    const result = await qdrant.search(collection, { vector, limit, with_payload: true, filter: userFilter(userId) })
-    return result.map(point => String((point.payload as Record<string, unknown>)?.noteId || '')).filter(Boolean)
+    // shortcut: compares with every note (cosine), fine up to some 10,000 notes; then add the pgvector extension.
+    const found = await sql<{ note_id: string }>(`select note_id from note_vectors,
+      lateral (select sum(a * b) / nullif(sqrt(sum(a * a) * sum(b * b)), 0) as score from unnest(vector, $3::real[]) as pair(a, b)) as compared
+      where user_id = $1 and model = $2 and cardinality(vector) = cardinality($3::real[]) order by score desc nulls last limit $4`, [userId, model, vector, limit])
+    return found.map(row => row.note_id)
+  },
+
+  async all(userId: string): Promise<Map<string, number[]>> {
+    const rows = await sql<{ note_id: string; vector: number[] }>('select note_id, vector from note_vectors where user_id = $1 and model = $2', [userId, await this.collectionFor(userId)])
+    return new Map(rows.map(row => [row.note_id, row.vector]))
   },
 
   reindexStatus(userId: string) { return reindexStatus.get(userId) ?? null },
@@ -81,9 +80,8 @@ export const vectors = {
     const status: ReindexStatus = { running: true, total: 0, done: 0, failed: 0, collection }
     reindexStatus.set(userId, status)
     try {
-      // Clear this user's old points in the target collection (notes deleted
-      // since it was last used), then embed everything again.
-      await qdrant.delete(collection, { wait: true, filter: userFilter(userId) }).catch(() => {})
+      // Start clean, then embed everything again.
+      await sql('delete from note_vectors where user_id = $1 and model = $2', [userId, collection])
       const all = [...await notes.list(userId, 'all'), ...await notes.list(userId, 'archive')]
       status.total = all.length
       for (const note of all) {

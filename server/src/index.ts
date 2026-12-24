@@ -12,8 +12,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ZodError, z } from 'zod'
 import { env, webauthn } from './utils/env.js'
-import { ensureCollection } from './qdrant/client.js'
-import { supabase } from './supabase/client.js'
+import { db, isDatabaseError } from './db.js'
 import { router } from './routes/index.js'
 import { startAiWorker } from './services/ai-job.service.js'
 import { startPhonePings } from './services/phone.service.js'
@@ -51,12 +50,12 @@ app.post('/api/uploads', requireAuth, express.raw({ type: 'image/*', limit: '5mb
     if (!extension || !Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Choose a JPEG, PNG, GIF, WebP, or AVIF image up to 5 MB.' })
     let noteId: string | null = null
     if (typeof req.query.noteId === 'string' && z.string().uuid().safeParse(req.query.noteId).success) {
-      const { data, error } = await supabase.from('notes').select('id').eq('id', req.query.noteId).eq('user_id', req.userId).maybeSingle()
+      const { data, error } = await db.from('notes').select('id').eq('id', req.query.noteId).eq('user_id', req.userId).maybeSingle()
       if (error) throw error
       if (!data) return res.status(404).json({ error: 'Note not found.' })
       noteId = req.query.noteId
     }
-    const { data, error } = await supabase.from('images').insert({ user_id: req.userId, note_id: noteId, mime: mimeByExtension.get(extension), size: req.body.length, data: req.body.toString('base64') }).select('id').single()
+    const { data, error } = await db.from('images').insert({ user_id: req.userId, note_id: noteId, mime: mimeByExtension.get(extension), size: req.body.length, data: req.body.toString('base64') }).select('id').single()
     if (error) throw error
     res.status(201).json({ url: `/api/images/${data.id}` })
   } catch (error) { next(error) }
@@ -64,7 +63,7 @@ app.post('/api/uploads', requireAuth, express.raw({ type: 'image/*', limit: '5mb
 app.get('/api/images/:id', requireAuth, async (req, res, next) => {
   try {
     const id = z.string().uuid().parse(req.params.id)
-    const { data, error } = await supabase.from('images').select('mime, data').eq('id', id).eq('user_id', req.userId).single()
+    const { data, error } = await db.from('images').select('mime, data').eq('id', id).eq('user_id', req.userId).single()
     if (error || !data) return res.status(404).json({ error: 'Image not found.' })
     res.setHeader('Content-Type', data.mime)
     res.setHeader('Cache-Control', 'private, max-age=86400')
@@ -78,9 +77,8 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
   console.error(error)
   if (error instanceof ZodError) return res.status(400).json({ error: 'Invalid request', details: error.flatten() })
   const status = typeof (error as any)?.statusCode === 'number' ? (error as any).statusCode : 500
-  // PostgREST errors carry table/column/constraint details; log them, don't send them.
-  const isDatabaseError = typeof (error as any)?.code === 'string' && 'details' in (error as any) && 'hint' in (error as any)
-  if (isDatabaseError) return res.status((error as any).code === 'PGRST116' ? 404 : 500).json({ error: (error as any).code === 'PGRST116' ? 'Not found.' : 'Muse could not complete this request.' })
+  // Database errors carry table and column names; they are logged above, not sent.
+  if (isDatabaseError(error)) return res.status(500).json({ error: 'Muse could not complete this request.' })
   let msg = error instanceof Error ? error.message : 'Unexpected server error'
   if (typeof msg === 'string' && msg.startsWith('{') && msg.includes('"error"')) {
     try {
@@ -95,10 +93,9 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
   res.status(status).json({ error: msg })
 })
 try { await owner.init() } catch (error) {
-  console.error('Could not read the Muse owner record. Apply supabase/migrations/015_security_hardening.sql, then restart.', error)
+  console.error('Could not read the Muse owner record. Is the database running and up to date (docker compose logs migrate)?', error)
   process.exit(1)
 }
-ensureCollection().catch(error => console.error('Qdrant connection unavailable at startup', error))
 startAiWorker()
 startPhonePings()
 app.listen(env.PORT, () => console.log(`Muse API listening on http://localhost:${env.PORT}`))

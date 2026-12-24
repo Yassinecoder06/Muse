@@ -8,16 +8,15 @@ The browser and MCP clients talk only to an Express API; that API owns Postgres 
 
 ```text
 React + Vite (web) ─────> Nginx :8080 (loopback only) ──┐
-                                                         ├─> Express API + AI worker ──> Supabase PostgreSQL (source of truth, Vault for keys)
+                                                         ├─> Express API + AI worker ──> PostgreSQL (notes, keys, search vectors)
 MCP clients ─> Cloudflare Tunnel ─> Nginx :8081 ─────────┘        ├──> Your AI providers: Gemini · OpenAI · Anthropic (Claude) ·
               (muse-mcp, only /mcp, /oauth, /approve)              │    Ollama Cloud · Ollama (Local) · any OpenAI/Anthropic-compatible API
-                                                                   ├──> Qdrant (note embeddings, one collection per embedding model)
                                                                    └──> Edge neural voices (built-in read-aloud)
 ```
 
 The web app is served only on `127.0.0.1:8080`. The public tunnel reaches a separate Nginx listener (`:8081`, `docker/nginx/public.conf`) that exposes the MCP endpoint and its OAuth/approval pages, and returns 404 for everything else.
 
-The API returns note saves immediately. A background processor generates missing titles, tags, summaries, and vectors after the response. Qdrant stores only embeddings and compact metadata; full note text always remains in Supabase.
+The API returns note saves immediately. A background processor generates missing titles, tags, summaries, and vectors after the response. Everything lives in one PostgreSQL database.
 
 For a full technical list of all API endpoints and schemas, see [documentation/ENDPOINTS.md](documentation/ENDPOINTS.md).
 
@@ -68,15 +67,14 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
 
 ### Security & privacy
 - **Self-hosted, single-owner**: the API requires the owner's passphrase session (MCP clients use scoped, revocable tokens); first-run setup needs a one-time code printed in the server log.
-- **Encryption at rest** (AES-256-GCM) for note titles, content, summaries and research text; API keys live in Supabase Vault; an optional zero-knowledge **Secure Vault** encrypts notes in the browser with passkey support.
-- **Hardened by default**: row-level security on every table, rate-limited login, sanitized HTML (DOMPurify), hashed access tokens, and private read-aloud audio.
+- **Encryption at rest** (AES-256-GCM) for note titles, content, summaries and research text; AI provider keys are encrypted the same way; an optional zero-knowledge **Secure Vault** encrypts notes in the browser with passkey support.
+- **Hardened by default**: a database only the server can reach, rate-limited login, sanitized HTML (DOMPurify), hashed access tokens, and private read-aloud audio.
 - **Automatic database migrations**: `docker compose up` applies new schema changes safely, one transaction per migration.
 
 ## Prerequisites
 
-- **Node.js 20 or newer (22 LTS recommended).** The API will not start on Node 18: `@supabase/supabase-js` v2.49+ requires native WebSocket support, which only exists in Node 22+. Node 18 is end-of-life and insecure.
-- **Docker + Docker Compose** for the local Supabase stack and Qdrant.
-- npm 9+.
+- **Docker + Docker Compose**. That is all you need to run Muse.
+- **Node.js 22** only for development.
 
 ## Quick start
 
@@ -86,37 +84,19 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
    cp .env.example .env
    ```
 
-   `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` must be JWTs made with the configured `JWT_SECRET` (see "Environment file" below). The Express API uses the service-role key only; it is never sent to the browser.
+   Fill in `POSTGRES_PASSWORD`, `DATA_ENCRYPTION_KEY` and `MUSE_SESSION_SECRET`; the file says how to make each.
 
-2. Create the pgsodium Vault root key **before the first start**. The database
-   pins its Vault encryption key to this host file; without it the container
-   cannot initialize. This is the same command the Supabase image's
-   `pgsodium_getkey.sh` runs when the file is absent:
-
-   ```bash
-   head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > docker/pgsodium_root.key
-   chmod 644 docker/pgsodium_root.key
-   ```
-
-   The file must be readable by the database process (uid 105 in the
-   container), so keep it at least `644` (or `600` with `chown 105:106`).
-   Never delete `docker/pgsodium_root.key` while the `postgres-data` volume
-   exists — encrypted Vault secrets become unrecoverable without it.
-
-3. Start the Docker services:
+2. Start the Docker services:
 
    ```bash
    docker compose up -d --build
    ```
 
-   This starts Postgres, GoTrue Auth, PostgREST, Qdrant, the Express/AI
-   worker, and the Nginx gateway (which also bundles the React client). The
-   database API is only on Nginx's inner port 8000, for the Express server;
-   it is never served to browsers. Nginx is
-   available at `http://localhost:8080` and Qdrant at `http://localhost:6333`,
-   both bound to loopback only. The one-shot `migrate` service applies the
-   database schema before the API starts. The Cloudflare connectors are
-   opt-in Compose profiles; see "Connect AI apps over a Cloudflare Tunnel".
+   This starts three services: Postgres, the Express/AI worker, and the Nginx
+   gateway (which also bundles the React client) at `http://localhost:8080`,
+   bound to loopback only. The one-shot `migrate` service applies the database
+   schema before the API starts. The Cloudflare connectors are opt-in Compose
+   profiles; see "Connect AI apps over a Cloudflare Tunnel".
 
    **First run:** open `http://localhost:8080`. Muse asks for a one-time setup
    code and a passphrase. The code is printed in the server log:
@@ -129,16 +109,18 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
    add your local server or your keys, click **Fetch models**, and pick a
    model for each job.
 
-4. Install and run Muse for hot-reload development:
+3. Install and run Muse for hot-reload development:
 
    ```bash
    npm install
    npm run dev
    ```
 
-   Express then runs outside Docker and needs the database API: add
-   `127.0.0.1:8000:8000` to the `ports` of the `nginx` service in a local
-   `docker-compose.override.yml`. Keep it on `127.0.0.1`.
+   Express then runs outside Docker and needs the database: in a local
+   `docker-compose.override.yml`, add `127.0.0.1:5432:5432` to the `ports` of
+   the `db` service (keep it on `127.0.0.1`), and add `PGHOST=localhost`,
+   `PGUSER=muse`, `PGDATABASE=muse` and `PGPASSWORD=<your POSTGRES_PASSWORD>`
+   to `.env`.
 
    Open `http://localhost:5174` for the Vite client; Express runs on
    `http://localhost:3002`. The Docker Nginx gateway at
@@ -153,13 +135,13 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
    docker compose up -d --build nginx
    ```
 
-5. Verify production compilation:
+4. Verify production compilation:
 
    ```bash
    npm run build
    ```
 
-6. Sanity-check the running infrastructure:
+5. Sanity-check the running infrastructure:
 
    ```bash
    curl -s http://localhost:8080/health     # {"ok":true}
@@ -167,21 +149,12 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
    docker compose ps                        # db, server, and nginx should be healthy
    ```
 
-   > To start developer tools (Supabase Studio on port 54323 and Postgres-meta):
-   > ```bash
-   > docker compose -f docker-compose.yml -f docker-compose.dev.yaml up -d
-   > ```
-
 ### Environment file
 
-`.env.example` ships with the public Supabase demo keys. For a real deployment:
-
-- Set `JWT_SECRET` to a random value **at least 32 characters** long.
-- Generate `ANON_KEY` and `SERVICE_ROLE_KEY` as JWTs **signed with that same `JWT_SECRET`**, with `"role": "anon"` / `"role": "service_role"` claims. PostgREST and GoTrue verify them with `JWT_SECRET`, so all three must agree.
+- Set `POSTGRES_PASSWORD` before the first start; the database keeps the one it was created with.
 - Set `DATA_ENCRYPTION_KEY` to 64 hex characters (32 random bytes) — see "Encryption at rest" below. **Back it up; it cannot be recovered.**
-- Never put `POSTGRES_PASSWORD`, `JWT_SECRET`, `SERVICE_ROLE_KEY`, SMTP,
-  or Ollama credentials in a `VITE_*` variable. Vite embeds those variables in
-  browser JavaScript at build time. No database key is sent to the browser.
+- Never put a password or key in a `VITE_*` variable: Vite embeds those in
+  browser JavaScript at build time.
 - For remote AI apps, set `MCP_PUBLIC_URL` (the public MCP hostname) and
   `CLOUDFLARE_TUNNEL_TOKEN`. Both are optional; without them muse-mcp is simply
   not reachable from outside.
@@ -191,8 +164,7 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
 All user text is encrypted with **AES-256-GCM** before it reaches the database:
 
 - **Encrypted:** note titles, note content, AI-generated summaries, extracted
-  research-document text, research artifacts, and the note metadata stored in
-  the Qdrant search index.
+  research-document text, research artifacts, and your AI provider keys.
 - **Encryption key:** `DATA_ENCRYPTION_KEY` in the root `.env` (64 hex
   characters = 32 bytes). Generate one with `openssl rand -hex 32`.
 - **Format:** each value is stored as `v1:<base64url(nonce + auth tag +
@@ -212,46 +184,8 @@ cd server && npx tsx src/scripts/backfill-encrypt.ts
 ```
 
 > **Back up `DATA_ENCRYPTION_KEY`** (e.g. in a password manager). Losing it
-> while keeping the database makes every note permanently unreadable. The key
+> while keeping the database makes every note and AI key permanently unreadable. The key
 > is never sent to the browser and never committed to the repository.
-
-### Transactional email with SMTP
-
-Muse routes Supabase Auth's database-triggered emails through your SMTP provider. This
-covers signup verification, password-reset links, secure email changes,
-password-change alerts, and email-change alerts. Each message is addressed to
-the account email involved: an email change sends confirmation links to both
-the old and new addresses.
-
-1. Configure an SMTP account with a sender address you are allowed to use.
-   Resend, Postmark, Amazon SES, Mailgun, and a company mail relay all work.
-2. Add these values to the root `.env` file. Do not put the password in any
-   `VITE_*` variable or commit it.
-
-   ```dotenv
-   DISABLE_SIGNUP=true
-   ENABLE_EMAIL_AUTOCONFIRM=false
-   SMTP_ADMIN_EMAIL=notifications@updates.example.com
-   SMTP_HOST=smtp.example.com
-   SMTP_PORT=587
-   SMTP_USER=your-smtp-user
-   SMTP_PASS=your-smtp-password
-   SMTP_SENDER_NAME=Muse
-   ```
-
-3. Recreate the Auth service so it receives the new SMTP credentials:
-
-   ```bash
-   docker compose up -d --force-recreate auth mailer-templates
-   ```
-
-4. Create a test account from Muse. The confirmation email is sent to the
-   entered address. If it is not visible after a moment, check Spam or Junk.
-   The same reminder appears in Muse and in the email templates.
-
-The mailer uses the provider-neutral SMTP values from the root `.env`. The
-`supabase/templates` directory is mounted into the Nginx container, which serves
-the five templates to GoTrue on the Docker network.
 
 ### Changing your name and passphrase
 
@@ -261,7 +195,7 @@ current browser out.
 
 ## Database and migration
 
-The schema lives in `supabase/migrations/NNN_*.sql`. **You never apply these by
+The schema lives in `database/NNN_*.sql`. **You never apply these by
 hand.** The one-shot `migrate` Compose service runs on every
 `docker compose up`. It applies any migration this database has not run yet, in
 filename order and one transaction per file, and records it in
@@ -271,11 +205,8 @@ back, the API does not start, and the error shows in
 `docker compose logs migrate`.
 
 - **Fresh install:** every migration is applied on first start.
-- **Existing database from before the runner:** on its first run, the runner
-  recognises which migrations are already present (by their tables and
-  columns), records them, and applies only the missing ones.
 - **Adding a migration:** create the next numbered file, e.g.
-  `018_something.sql`, then run `docker compose up -d`. Prefer `if not exists`
+  `002_something.sql`, then run `docker compose up -d`. Prefer `if not exists`
   where you can.
 
 To apply migrations without restarting anything else:
@@ -283,14 +214,6 @@ To apply migrations without restarting anything else:
 ```bash
 docker compose run --rm migrate
 ```
-
-The Vault encryption root key is pinned to the host file
-`docker/pgsodium_root.key` (gitignored) and bind-mounted into the database
-container read-only. The Supabase image only generates a key when that file is
-missing, so the pinned file survives container recreations and keeps saved
-Vault secrets decryptable. A fresh deployment must create it before the first
-start (see "Quick start"). Keep it with `muse_postgres-data`; deleting either
-independently can make saved Vault secrets unrecoverable.
 
 ### Images
 
@@ -366,8 +289,8 @@ added during setup or later. Vault notes are never exposed through MCP.
 - A passkey authenticates a device. Muse stores its public credential, ID,
   counter, and transport metadata; the authenticator keeps the private key.
 - The recovery key decrypts content. It is converted to a non-extractable
-  browser `CryptoKey` in IndexedDB and is never sent to Supabase Vault,
-  Postgres, logs, or email. Save it in a password manager or another safe
+  browser `CryptoKey` in IndexedDB and is never sent to the server,
+  logs, or email. Save it in a password manager or another safe
   place. On a new device, sign in with email/password (or a passkey, if one
   exists), then enter the same recovery key. The user may add a passkey there;
   it must never replace the encryption key.
@@ -396,16 +319,16 @@ or be a registrable suffix of the browser origin. Keep `DATA_ENCRYPTION_KEY`
 while legacy data exists; it decrypts only retained legacy rows and is not used
 for new vault envelopes.
 
-Provider keys are encrypted at rest with Supabase **Vault** (pgsodium), decrypted only server-side for the AI call, and never returned by any endpoint. A missing or revoked key is reported on that provider's card; the server never logs it.
+Provider keys are encrypted at rest with `DATA_ENCRYPTION_KEY`, decrypted only server-side for the AI call, and never returned by any endpoint. A missing or revoked key is reported on that provider's card; the server never logs it.
 
 **Usage**: the **Quota & usage** card under Settings → AI providers shows Gemini's daily free-tier requests and token volume, or Ollama Cloud's session (5-hour) and weekly (7-day) limits, with per-model counts.
 
-Each embedding model gets its own Qdrant collection, sized to that model, so changing the embedding model in Settings re-indexes in the background without breaking search.
+Each embedding model keeps its own set of vectors (table `note_vectors`), so changing the embedding model in Settings re-indexes in the background without breaking search.
 
 Optional AI tuning variables in `.env` (used when no choice is saved in Settings):
 
 - `OLLAMA_NUM_CTX` — the context window in tokens passed to Ollama models (default `32768`). It also sets the character budget used to assemble retrieved context for "Ask my notes", so longer windows allow more notes per answer.
-- `RAG_TOP_K` — how many Qdrant matches "Ask my notes" retrieves per question (default `10`).
+- `RAG_TOP_K` — how many notes "Ask my notes" retrieves per question (default `10`).
 - `OLLAMA_EMBEDDING_BASE_URL` / `OLLAMA_EMBEDDING_MODEL` — used only by the **Local Ollama (automatic)** embedding choice.
 - `OLLAMA_EMBEDDING_BASE_URL_DOCKER` — optional Compose-server override; defaults to `http://host.docker.internal:11434`.
 
@@ -420,7 +343,7 @@ Optional AI tuning variables in `.env` (used when no choice is saved in Settings
 | AI jobs | `POST /api/ai/jobs` (`summary`, `tasks`, `title`, `tags`, `rewrite` + `mode`, `research` + `topic`/`depth`/optional `documentIds`; optional `model` override), `GET /api/ai/jobs/:id`, `GET /api/ai/jobs/:id/artifacts`, `GET /api/models`, `GET /api/ai/usage` |
 | Research files | `POST /api/research/documents` (authenticated raw PDF, DOCX, Markdown/text, or CSV body; `X-Research-Filename`; 10 MB) |
 | Report export | `GET /api/reports/:noteId/export?format=html|pdf|docx` |
-| Graph | `GET /api/graph` — note nodes and similarity/tag edges, derived from the existing Qdrant vectors (cached 30 s) |
+| Graph | `GET /api/graph` — note nodes and similarity/tag edges, derived from the stored search vectors (cached 30 s) |
 | Chat | `POST /api/chat/note`, `POST /api/chat/search` (both accept optional `model`) |
 | Images | `POST /api/uploads` (raw body, ≤5 MB, optional `?noteId`), `GET /api/images/:id` (owner-authenticated) |
 | Secure Vault | `GET /api/vault`, `PUT /api/vault`, `GET /api/vault/records`, `POST /api/vault/records`, WebAuthn passkey endpoints |
@@ -433,7 +356,7 @@ Optional AI tuning variables in `.env` (used when no choice is saved in Settings
 | MCP | `POST/GET/DELETE /mcp` (Streamable HTTP), `/oauth/*` and `/.well-known/oauth-*` (OAuth 2.1 with PKCE and dynamic client registration), `/approve/:id`; owner-side management under `/api/mcp/*` (status, clients, tokens, approvals, activity, undo) |
 
 Muse has no synchronous AI endpoints — every AI call is a job in `ai_jobs` that a background worker processes, and the client polls `GET /api/ai/jobs/:id`.
-Provider API keys are stored in Supabase Vault and are never returned by the API.
+Provider API keys are stored encrypted and are never returned by the API.
 
 See `documentation/ENDPOINTS.md` for the full API reference, and
 `documentation/TROUBLESHOOTING.md` for a symptom-by-symptom operations guide.

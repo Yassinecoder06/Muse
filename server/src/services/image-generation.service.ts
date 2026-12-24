@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai'
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 import { settings } from './settings.repository.js'
 
 export const GEMINI_IMAGE_MODELS = [
@@ -166,7 +166,7 @@ export async function generateOrEditImage(
         if (options?.userId) {
           try {
             const buffer = Buffer.from(foundImage.data, 'base64')
-            const { data: dbImage, error: dbErr } = await supabase
+            const { data: dbImage, error: dbErr } = await db
               .from('images')
               .insert({
                 user_id: options.userId,

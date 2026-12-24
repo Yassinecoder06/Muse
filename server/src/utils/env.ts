@@ -9,7 +9,6 @@ const rootEnvFile = resolve(dirname(fileURLToPath(import.meta.url)), '../../../.
 config({ path: rootEnvFile })
 
 const schema = z.object({
-  SUPABASE_URL: z.string().url(), SUPABASE_ANON_KEY: z.string().min(1), SUPABASE_SERVICE_ROLE_KEY: z.string().min(1), QDRANT_URL: z.string().url(),
   OLLAMA_EMBEDDING_BASE_URL: z.string().url().default('http://localhost:11434'),
   OLLAMA_CHAT_MODEL: z.string().default('beam:cloud'), OLLAMA_EMBEDDING_MODEL: z.string().default('nomic-embed-text'),
   OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).max(131072).default(32768),

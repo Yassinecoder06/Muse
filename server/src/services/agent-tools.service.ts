@@ -1,5 +1,5 @@
 import * as chrono from 'chrono-node'
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 import { notes } from './note.repository.js'
 import { vectors } from './vector.service.js'
 import { templates } from './template.repository.js'
@@ -575,7 +575,7 @@ export function repeatArg(args: Record<string, any>, zone: string, current: stri
 async function reminderDelivery(userId: string, row: { reminder_at: string | null; reminder_ring: boolean }) {
   if (!row.reminder_at) return row.reminder_ring ? { reminder_delivery: 'No reminder time is set, so nothing will ring. Set remind_minutes_before or remind_at.' } : {}
   void pingPhones().catch(error => console.error('[phone] Ping failed', error)) // now, not at the next tick: the alarm may be a minute away
-  const { data: phone } = await supabase.from('phones').select('user_id').eq('user_id', userId).gt('seen_at', new Date(Date.now() - 86_400_000).toISOString()).maybeSingle()
+  const { data: phone } = await db.from('phones').select('user_id').eq('user_id', userId).gt('seen_at', new Date(Date.now() - 86_400_000).toISOString()).maybeSingle()
   // Without its connection the app only checks every 15 minutes.
   if (phone && (phoneConnected(userId) || new Date(row.reminder_at).getTime() > Date.now() + 16 * 60_000)) {
     return { reminder_delivery: row.reminder_ring ? 'The Muse app will ring the user\'s phone until they stop it.' : 'The Muse app will notify the user\'s phone.' }
@@ -819,7 +819,7 @@ export async function executeAgentTool(
           noteId = linked.id
         }
 
-        const { data: saved, error } = await supabase
+        const { data: saved, error } = await db
           .from('tasks')
           .insert({
             user_id: userId,
@@ -852,10 +852,10 @@ export async function executeAgentTool(
       }
 
       case 'list_tasks': {
-        let q = supabase.from('tasks').select('*').eq('user_id', userId).order('created_at', { ascending: false }), day: string | null = null
+        let q = db.from('tasks').select('*').eq('user_id', userId).order('created_at', { ascending: false }), day: string | null = null
         if (typeof args.due_date === 'string') {
           day = resolveDueDate(args.due_date, zone)
-          if (day) q = q.or(`due_date.eq.${day},repeat.not.is.null`)
+          if (day) q = q.where('(due_date = ? or repeat is not null)', day)
         }
         if (typeof args.completed === 'boolean') {
           q = q.eq('completed', args.completed)
@@ -886,7 +886,7 @@ export async function executeAgentTool(
         }
         if (args.remind_minutes_before < 0) patch.reminder_ring = false // reminder removed
         else if (typeof args.ring === 'boolean') patch.reminder_ring = args.ring
-        const { data: current, error: currentError } = await supabase.from('tasks').select('*').eq('id', id).eq('user_id', userId).maybeSingle()
+        const { data: current, error: currentError } = await db.from('tasks').select('*').eq('id', id).eq('user_id', userId).maybeSingle()
         if (currentError) throw currentError
         if (!current) throw new Error('Task not found.')
         const repeat = repeatArg(args, zone, current.repeat)
@@ -894,7 +894,7 @@ export async function executeAgentTool(
         // A new reminder time for a repeating task is a change, not a snooze.
         const changes = taskChanges({ ...patch, ...reminder, ...(repeat !== undefined ? { repeat } : reminder.reminder_at ? { due_date: showTask(current, zone).due_date ?? undefined } : {}) }, current, zone)
         const { data: saved, error } = Object.keys(changes).length
-          ? await supabase.from('tasks').update(changes).eq('id', id).eq('user_id', userId).select().single()
+          ? await db.from('tasks').update(changes).eq('id', id).eq('user_id', userId).select().single()
           : { data: current, error: null }
 
         if (error) throw error
@@ -934,7 +934,7 @@ export async function executeAgentTool(
         const location = typeof args.location === 'string' ? args.location : ''
         const description = typeof args.description === 'string' ? args.description : ''
 
-        const { data: saved, error } = await supabase
+        const { data: saved, error } = await db
           .from('events')
           .insert({
             user_id: userId,
@@ -968,7 +968,7 @@ export async function executeAgentTool(
 
       case 'update_calendar_event': {
         const id = String(args.id)
-        const { data: current, error: currentError } = await supabase.from('events').select('*').eq('id', id).eq('user_id', userId).maybeSingle()
+        const { data: current, error: currentError } = await db.from('events').select('*').eq('id', id).eq('user_id', userId).maybeSingle()
         if (currentError) throw currentError
         if (!current) throw new Error('Event not found.')
 
@@ -995,7 +995,7 @@ export async function executeAgentTool(
         // A new reminder time for a repeating event is a change, not a snooze.
         if (current.repeat && reminder.reminder_at) patch.start_time ??= expandEvents([current], {}, zone)[0]?.start_time ?? current.start_time
 
-        const { data: saved, error } = await supabase.from('events').update(eventChanges(patch, current, zone)).eq('id', id).eq('user_id', userId).select().single()
+        const { data: saved, error } = await db.from('events').update(eventChanges(patch, current, zone)).eq('id', id).eq('user_id', userId).select().single()
         if (error) throw error
         const data = showEvent(saved, zone)
         return {
@@ -1024,7 +1024,7 @@ export async function executeAgentTool(
           ? args.category
           : 'general'
 
-        const { data, error } = await supabase
+        const { data, error } = await db
           .from('user_memories')
           .insert({
             user_id: userId,
@@ -1050,7 +1050,7 @@ export async function executeAgentTool(
       }
 
       case 'get_memories': {
-        let q = supabase.from('user_memories').select('*').eq('user_id', userId).order('updated_at', { ascending: false })
+        let q = db.from('user_memories').select('*').eq('user_id', userId).order('updated_at', { ascending: false })
         if (typeof args.category === 'string') {
           q = q.eq('category', args.category)
         }
@@ -1342,7 +1342,7 @@ export async function executeAgentTool(
                   start.setHours(9, 0, 0, 0)
                 }
                 const end = new Date(start.getTime() + 60 * 60 * 1000)
-                await supabase.from('events').insert({
+                await db.from('events').insert({
                   user_id: userId,
                   note_id: created.id,
                   title: created.title,
@@ -1495,7 +1495,7 @@ export async function executeAgentTool(
 
         if (!targetId && args.text_query) {
           const query = String(args.text_query).trim().toLowerCase()
-          const { data: userTasks } = await supabase
+          const { data: userTasks } = await db
             .from('tasks')
             .select('id, text')
             .eq('user_id', userId)
@@ -1513,11 +1513,11 @@ export async function executeAgentTool(
           throw new Error(`Could not find any task matching "${args.text_query || args.id}".`)
         }
 
-        const { data: target } = await supabase.from('tasks').select('text, repeat').eq('id', targetId).eq('user_id', userId).maybeSingle()
+        const { data: target } = await db.from('tasks').select('text, repeat').eq('id', targetId).eq('user_id', userId).maybeSingle()
         targetText = (target?.text || targetText || 'Task') + (target?.repeat ? ' (every time it repeats)' : '')
 
         if (!options.confirmed) return confirmationRequest(userId, name, args, { id: targetId, title: targetText, itemType: 'Task', status: 'Delete' })
-        const { error } = await supabase.from('tasks').delete().eq('id', targetId).eq('user_id', userId)
+        const { error } = await db.from('tasks').delete().eq('id', targetId).eq('user_id', userId)
         if (error) throw error
 
         return {
@@ -1542,7 +1542,7 @@ export async function executeAgentTool(
 
         if (!targetId && args.title_query) {
           const query = String(args.title_query).trim().toLowerCase()
-          const { data: userEvents } = await supabase
+          const { data: userEvents } = await db
             .from('events')
             .select('id, title, start_time')
             .eq('user_id', userId)
@@ -1560,11 +1560,11 @@ export async function executeAgentTool(
           throw new Error(`Could not find any calendar event matching "${args.title_query || args.id}".`)
         }
 
-        const { data: target } = await supabase.from('events').select('title, repeat').eq('id', targetId).eq('user_id', userId).maybeSingle()
+        const { data: target } = await db.from('events').select('title, repeat').eq('id', targetId).eq('user_id', userId).maybeSingle()
         targetTitle = (target?.title || targetTitle || 'Calendar Event') + (target?.repeat ? ' (every time it repeats)' : '')
 
         if (!options.confirmed) return confirmationRequest(userId, name, args, { id: targetId, title: targetTitle, itemType: 'Calendar Event', status: 'Delete' })
-        const { error } = await supabase.from('events').delete().eq('id', targetId).eq('user_id', userId)
+        const { error } = await db.from('events').delete().eq('id', targetId).eq('user_id', userId)
         if (error) throw error
 
         return {
@@ -1589,7 +1589,7 @@ export async function executeAgentTool(
 
         if (!targetId && args.fact_query) {
           const query = String(args.fact_query).trim().toLowerCase()
-          const { data: userMems } = await supabase
+          const { data: userMems } = await db
             .from('user_memories')
             .select('id, fact')
             .eq('user_id', userId)
@@ -1607,12 +1607,12 @@ export async function executeAgentTool(
         }
 
         if (!targetFact) {
-          const { data } = await supabase.from('user_memories').select('fact').eq('id', targetId).eq('user_id', userId).single()
+          const { data } = await db.from('user_memories').select('fact').eq('id', targetId).eq('user_id', userId).single()
           targetFact = data?.fact || 'Memory'
         }
 
         if (!options.confirmed) return confirmationRequest(userId, name, args, { id: targetId, title: targetFact, itemType: 'Memory', status: 'Forget' })
-        const { error } = await supabase.from('user_memories').delete().eq('id', targetId).eq('user_id', userId)
+        const { error } = await db.from('user_memories').delete().eq('id', targetId).eq('user_id', userId)
         if (error) throw error
 
         return {
@@ -1680,7 +1680,7 @@ export async function executeAgentTool(
 
         if (!targetId && args.title_query) {
           const query = String(args.title_query).trim().toLowerCase()
-          const { data: userSessions } = await supabase
+          const { data: userSessions } = await db
             .from('chat_sessions')
             .select('id, title')
             .eq('user_id', userId)
@@ -1698,12 +1698,12 @@ export async function executeAgentTool(
         }
 
         if (!targetTitle) {
-          const { data } = await supabase.from('chat_sessions').select('title').eq('id', targetId).eq('user_id', userId).single()
+          const { data } = await db.from('chat_sessions').select('title').eq('id', targetId).eq('user_id', userId).single()
           targetTitle = data?.title || 'Conversation'
         }
 
         if (!options.confirmed) return confirmationRequest(userId, name, args, { id: targetId, title: targetTitle, itemType: 'Conversation', status: 'Delete' })
-        const { error } = await supabase.from('chat_sessions').delete().eq('id', targetId).eq('user_id', userId)
+        const { error } = await db.from('chat_sessions').delete().eq('id', targetId).eq('user_id', userId)
         if (error) throw error
 
         return {
@@ -1761,7 +1761,7 @@ export async function executeAgentTool(
         const prompt = String(args.prompt || '').trim()
         let inputImage: ImageAttachment | undefined
         if (args.image_id) {
-          const { data: imgRow } = await supabase.from('images').select('mime, data').eq('id', args.image_id).single()
+          const { data: imgRow } = await db.from('images').select('mime, data').eq('id', args.image_id).single()
           if (imgRow) {
             inputImage = { mimeType: imgRow.mime, data: imgRow.data }
           }

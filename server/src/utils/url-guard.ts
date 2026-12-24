@@ -31,7 +31,7 @@ export async function assertSafeExternalUrl(rawUrl: string): Promise<URL> {
     host === 'localhost' ||
     host.endsWith('.local') ||
     host.endsWith('.internal') ||
-    ['qdrant', 'ollama', 'ollama-bridge', 'supabase', 'kong', 'postgres'].includes(host)
+    ['qdrant', 'ollama', 'ollama-bridge', 'postgres'].includes(host)
   ) {
     throw new Error('Internal host access blocked (SSRF protection).');
   }

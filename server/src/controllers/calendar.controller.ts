@@ -3,7 +3,7 @@ import { chronoReference, localDateString, offsetMinutes, requestTimezone } from
 import { RepeatError, anchorRule, expandEvents, moveEvent, nextDay, showEvent, type RepeatingEvent } from '../utils/repeat.js'
 import { z } from 'zod'
 import * as chrono from 'chrono-node'
-import { existingRow, supabase } from '../supabase/client.js'
+import { db, existingRow } from '../db.js'
 import { settings } from '../services/settings.repository.js'
 import { complete } from '../services/ai.service.js'
 import { normalizeTimePhrases } from './detection.controller.js'
@@ -82,9 +82,9 @@ export function eventChanges(body: EventBody, current: RepeatingEvent | null, zo
 
 /** Events that start in the range; repeating ones once for each time. */
 export async function eventsBetween(userId: string, from: Date | undefined, to: Date | undefined, zone: string) {
-  let query = supabase.from('events').select('*').eq('user_id', userId).order('start_time', { ascending: true })
-  const range = [from && `start_time.gte."${from.toISOString()}"`, to && `start_time.lte."${to.toISOString()}"`].filter(Boolean)
-  if (range.length) query = query.or(`and(${range.join(',')}),repeat.not.is.null`)
+  let query = db.from('events').select('*').eq('user_id', userId).order('start_time', { ascending: true })
+  if (from) query = query.where('(start_time >= ? or repeat is not null)', from.toISOString())
+  if (to) query = query.where('(start_time <= ? or repeat is not null)', to.toISOString())
   const { data, error } = await query
   if (error) throw error
   return expandEvents(data || [], { from, to }, zone)
@@ -96,7 +96,7 @@ export async function listEvents(req: Request, res: Response, next: NextFunction
     if (from || to) return res.json(await eventsBetween(req.userId!, from, to, zone))
 
     // Everything, one row each: the phone works out the repeats itself, offline.
-    const { data, error } = await supabase.from('events').select('*').eq('user_id', req.userId!).order('start_time', { ascending: true })
+    const { data, error } = await db.from('events').select('*').eq('user_id', req.userId!).order('start_time', { ascending: true })
     if (error) throw error
     res.json((data || []).map(event => showEvent(event, zone)))
   } catch (error) {
@@ -107,7 +107,7 @@ export async function listEvents(req: Request, res: Response, next: NextFunction
 export async function createEvent(req: Request, res: Response, next: NextFunction) {
   try {
     const body = eventSchema.parse(req.body)
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('events')
       .insert({
         id: body.id,
@@ -213,7 +213,7 @@ extract the event details and reply strictly with valid JSON (no markdown):
     // Format title cleanly
     title = title.replace(/\s+/g, ' ').trim() || 'Scheduled Event'
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('events')
       .insert({
         user_id: req.userId!,
@@ -240,7 +240,7 @@ export async function updateEvent(req: Request, res: Response, next: NextFunctio
     const id = z.string().uuid().parse(req.params.id)
     const body = eventSchema.omit({ id: true }).partial().parse(req.body)
 
-    const { data: current, error: currentError } = await supabase
+    const { data: current, error: currentError } = await db
       .from('events')
       .select('*')
       .eq('id', id)
@@ -249,7 +249,7 @@ export async function updateEvent(req: Request, res: Response, next: NextFunctio
     if (currentError) throw currentError
     if (!current) return res.status(404).json({ error: 'Event not found' })
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('events')
       .update(eventChanges(body, current, requestTimezone(req)))
       .eq('id', id)
@@ -267,7 +267,7 @@ export async function updateEvent(req: Request, res: Response, next: NextFunctio
 export async function deleteEvent(req: Request, res: Response, next: NextFunction) {
   try {
     const id = z.string().uuid().parse(req.params.id)
-    const { error } = await supabase
+    const { error } = await db
       .from('events')
       .delete()
       .eq('id', id)
