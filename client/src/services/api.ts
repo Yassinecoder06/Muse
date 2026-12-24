@@ -114,7 +114,7 @@ async function createSpecializedSecureNote(category: SpecializedCategory, custom
   const title = customTemplate?.title || defaults.title
   const fields = customTemplate?.fields ? { ...customTemplate.fields } : { ...defaults.fields }
   const aiInstruction = customTemplate?.aiInstruction || defaults.aiInstruction
-  const color = customTemplate?.color || (category === 'research' ? 'emerald' : 'blue')
+  const color = customTemplate?.color || (category === 'research' ? 'amber' : 'blue')
   const note = newSecureNote({
     title,
     kind: 'specialized',
@@ -236,7 +236,7 @@ export const api = {
     const title = customTemplate?.title || defaults.title
     const fields = customTemplate?.fields ? { ...customTemplate.fields } : { ...defaults.fields }
     const aiInstruction = customTemplate?.aiInstruction || defaults.aiInstruction
-    const color = customTemplate?.color || (category === 'research' ? 'emerald' : 'blue')
+    const color = customTemplate?.color || (category === 'research' ? 'amber' : 'blue')
     const syncWithCalendar = Boolean(customTemplate?.syncWithCalendar)
     const initialContent = category === 'workout'
       ? '<h3>Workout Log</h3><p><strong>Exercises & Sets:</strong></p><p>• </p>'

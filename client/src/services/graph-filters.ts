@@ -423,8 +423,8 @@ export function getLinkedNotes(
   return { similar, byTag }
 }
 
-const NOTE_COLOR = '#8660f1'
-const RESEARCH_COLOR = '#059669'
+const NOTE_COLOR = '#1f9d70'
+const RESEARCH_COLOR = '#c98a1b'
 const SPECIALIZED_COLOR = '#2678ca'
 
 const TAG_PALETTE = [
@@ -432,11 +432,11 @@ const TAG_PALETTE = [
   '#f59e0b', // amber
   '#10b981', // emerald
   '#06b6d4', // cyan
-  '#8b5cf6', // purple
+  '#84a31c', // olive
   '#3b82f6', // blue
   '#f97316', // orange
   '#14b8a6', // teal
-  '#a855f7', // violet
+  '#a16240', // brown
   '#e11d48'  // rose
 ]
 
@@ -469,9 +469,9 @@ export function getNodeColor(node: GraphNode, colorBy: ColorByOption, now = new 
     const updated = new Date(node.updated_at).getTime()
     if (isNaN(updated)) return NOTE_COLOR
     const diffDays = (now.getTime() - updated) / (1000 * 60 * 60 * 24)
-    if (diffDays <= 3) return '#8660f1' // Very recent: purple
+    if (diffDays <= 3) return NOTE_COLOR // Very recent: green
     if (diffDays <= 14) return '#3b82f6' // Recent: blue
-    if (diffDays <= 30) return '#10b981' // Month: green
+    if (diffDays <= 30) return '#06b6d4' // Month: cyan
     if (diffDays <= 90) return '#f59e0b' // Quarter: amber
     return '#6b7280' // Older: gray
   }

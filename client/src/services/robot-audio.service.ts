@@ -35,6 +35,21 @@ export function saveVoiceSettings(updates: Partial<VoiceSettings>): VoiceSetting
   return next
 }
 
+type Note = [offset: number, from: number, to: number, length: number, loudness?: number]
+
+// The calls of a small bird, in Hz and seconds.
+const CALLS: Record<BipSoundType, Note[]> = {
+  blip: [[0, 3200, 3900, 0.05, 0.35]],
+  boop: [[0, 2600, 1700, 0.09, 0.45]],
+  chirp: [[0, 2400, 3800, 0.07], [0.09, 2900, 4300, 0.08]],
+  whoosh: [[0, 900, 1500, 0.1, 0.25], [0.05, 1300, 2100, 0.1, 0.2]],
+  thinking: [[0, 2700, 2900, 0.04, 0.2], [0.09, 2900, 2700, 0.04, 0.2]],
+  success: [[0, 2100, 2500, 0.08], [0.1, 2600, 3100, 0.08], [0.2, 3100, 4200, 0.16]],
+  excited: [[0, 2800, 4000, 0.05], [0.07, 2800, 4000, 0.05], [0.14, 2800, 4000, 0.05], [0.21, 3300, 4600, 0.12]],
+  error: [[0, 2300, 1500, 0.14, 0.45], [0.18, 1900, 1100, 0.18, 0.45]],
+  dizzy: [[0, 3600, 2400, 0.13], [0.15, 3100, 2000, 0.14], [0.31, 2600, 1500, 0.16], [0.49, 2000, 900, 0.24]]
+}
+
 class RobotAudioService {
   private ctx: AudioContext | null = null
   private thinkingTimer: number | null = null
@@ -67,35 +82,7 @@ class RobotAudioService {
     masterGain.gain.setValueAtTime(settings.soundEffectsVolume * 0.4, now)
     masterGain.connect(ctx.destination)
 
-    switch (type) {
-      case 'boop':
-        this.playBoop(ctx, masterGain, now)
-        break
-      case 'chirp':
-        this.playChirp(ctx, masterGain, now)
-        break
-      case 'blip':
-        this.playBlip(ctx, masterGain, now)
-        break
-      case 'thinking':
-        this.playThinkingPulse(ctx, masterGain, now)
-        break
-      case 'success':
-        this.playSuccess(ctx, masterGain, now)
-        break
-      case 'error':
-        this.playError(ctx, masterGain, now)
-        break
-      case 'whoosh':
-        this.playWhoosh(ctx, masterGain, now)
-        break
-      case 'excited':
-        this.playExcited(ctx, masterGain, now)
-        break
-      case 'dizzy':
-        this.playDizzy(ctx, masterGain, now)
-        break
-    }
+    this.sing(ctx, masterGain, now, CALLS[type])
   }
 
   /**
@@ -126,229 +113,23 @@ class RobotAudioService {
     }
   }
 
-  private playBoop(ctx: AudioContext, master: GainNode, now: number) {
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(780, now)
-    osc.frequency.exponentialRampToValueAtTime(420, now + 0.09)
-
-    gain.gain.setValueAtTime(0.01, now)
-    gain.gain.linearRampToValueAtTime(0.7, now + 0.015)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1)
-
-    osc.connect(gain)
-    gain.connect(master)
-
-    osc.start(now)
-    osc.stop(now + 0.11)
-  }
-
-  private playChirp(ctx: AudioContext, master: GainNode, now: number) {
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-
-    osc.type = 'triangle'
-    osc.frequency.setValueAtTime(580, now)
-    osc.frequency.linearRampToValueAtTime(1100, now + 0.07)
-    osc.frequency.setValueAtTime(800, now + 0.08)
-    osc.frequency.linearRampToValueAtTime(1600, now + 0.16)
-
-    gain.gain.setValueAtTime(0.01, now)
-    gain.gain.linearRampToValueAtTime(0.65, now + 0.02)
-    gain.gain.setValueAtTime(0.3, now + 0.07)
-    gain.gain.linearRampToValueAtTime(0.7, now + 0.09)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18)
-
-    osc.connect(gain)
-    gain.connect(master)
-
-    osc.start(now)
-    osc.stop(now + 0.19)
-  }
-
-  private playBlip(ctx: AudioContext, master: GainNode, now: number) {
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(1250, now)
-    osc.frequency.exponentialRampToValueAtTime(850, now + 0.04)
-
-    gain.gain.setValueAtTime(0.01, now)
-    gain.gain.linearRampToValueAtTime(0.5, now + 0.008)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045)
-
-    osc.connect(gain)
-    gain.connect(master)
-
-    osc.start(now)
-    osc.stop(now + 0.05)
-  }
-
-  private playThinkingPulse(ctx: AudioContext, master: GainNode, now: number) {
-    // Subtle dual soft clicks
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(620, now)
-    osc.frequency.setValueAtTime(740, now + 0.04)
-
-    gain.gain.setValueAtTime(0.01, now)
-    gain.gain.linearRampToValueAtTime(0.35, now + 0.01)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035)
-    gain.gain.setValueAtTime(0.35, now + 0.04)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08)
-
-    osc.connect(gain)
-    gain.connect(master)
-
-    osc.start(now)
-    osc.stop(now + 0.09)
-  }
-
-  private playSuccess(ctx: AudioContext, master: GainNode, now: number) {
-    // Joyful ascending triad: C5 (523), E5 (659), G5 (784), C6 (1046)
-    const notes = [523.25, 659.25, 783.99, 1046.5]
-    notes.forEach((freq, idx) => {
-      const startTime = now + idx * 0.055
+  /** Each note glides from one pitch to another, as small birds do. */
+  private sing(ctx: AudioContext, master: GainNode, now: number, notes: Note[]) {
+    for (const [offset, from, to, length, loudness = 0.5] of notes) {
       const osc = ctx.createOscillator()
       const gain = ctx.createGain()
-
-      osc.type = idx === notes.length - 1 ? 'sine' : 'triangle'
-      osc.frequency.setValueAtTime(freq, startTime)
-
-      gain.gain.setValueAtTime(0.01, startTime)
-      gain.gain.linearRampToValueAtTime(0.5, startTime + 0.015)
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + (idx === notes.length - 1 ? 0.35 : 0.12))
-
-      osc.connect(gain)
-      gain.connect(master)
-
-      osc.start(startTime)
-      osc.stop(startTime + (idx === notes.length - 1 ? 0.36 : 0.13))
-    })
-  }
-
-  private playError(ctx: AudioContext, master: GainNode, now: number) {
-    // Gentle warning double buzz
-    ;[0, 0.09].forEach(offset => {
-      const startTime = now + offset
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-
-      osc.type = 'sawtooth'
-      osc.frequency.setValueAtTime(220, startTime)
-      osc.frequency.linearRampToValueAtTime(170, startTime + 0.06)
-
-      gain.gain.setValueAtTime(0.01, startTime)
-      gain.gain.linearRampToValueAtTime(0.35, startTime + 0.01)
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.07)
-
-      osc.connect(gain)
-      gain.connect(master)
-
-      osc.start(startTime)
-      osc.stop(startTime + 0.075)
-    })
-  }
-
-  private playWhoosh(ctx: AudioContext, master: GainNode, now: number) {
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(280, now)
-    osc.frequency.exponentialRampToValueAtTime(750, now + 0.06)
-    osc.frequency.exponentialRampToValueAtTime(320, now + 0.14)
-
-    gain.gain.setValueAtTime(0.01, now)
-    gain.gain.linearRampToValueAtTime(0.4, now + 0.05)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15)
-
-    osc.connect(gain)
-    gain.connect(master)
-
-    osc.start(now)
-    osc.stop(now + 0.16)
-  }
-
-  private playExcited(ctx: AudioContext, master: GainNode, now: number) {
-    const freqs = [659, 880, 1174, 1318]
-    freqs.forEach((freq, idx) => {
-      const startTime = now + idx * 0.04
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-
+      const start = now + offset
       osc.type = 'sine'
-      osc.frequency.setValueAtTime(freq, startTime)
-
-      gain.gain.setValueAtTime(0.01, startTime)
-      gain.gain.linearRampToValueAtTime(0.45, startTime + 0.01)
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.14)
-
+      osc.frequency.setValueAtTime(from, start)
+      osc.frequency.exponentialRampToValueAtTime(to, start + length)
+      gain.gain.setValueAtTime(0.001, start)
+      gain.gain.linearRampToValueAtTime(loudness, start + length * 0.25)
+      gain.gain.exponentialRampToValueAtTime(0.001, start + length)
       osc.connect(gain)
       gain.connect(master)
-
-      osc.start(startTime)
-      osc.stop(startTime + 0.15)
-    })
-  }
-
-  private playDizzy(ctx: AudioContext, master: GainNode, now: number) {
-    // Comic dizzy robot sound: rapid pitch-wobble (vibrato) descending into a quirky blip
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    const lfo = ctx.createOscillator()
-    const lfoGain = ctx.createGain()
-
-    // LFO frequency: wobbles fast (16Hz), slowing down as dizziness settles (6Hz)
-    lfo.frequency.setValueAtTime(16, now)
-    lfo.frequency.exponentialRampToValueAtTime(6, now + 0.75)
-
-    // LFO depth: pitch swings by +/- 110Hz then fades
-    lfoGain.gain.setValueAtTime(110, now)
-    lfoGain.gain.exponentialRampToValueAtTime(20, now + 0.75)
-
-    lfo.connect(lfoGain)
-    lfoGain.connect(osc.frequency)
-
-    // Main oscillator: glides down from 540Hz to 210Hz
-    osc.type = 'triangle'
-    osc.frequency.setValueAtTime(540, now)
-    osc.frequency.exponentialRampToValueAtTime(210, now + 0.75)
-
-    gain.gain.setValueAtTime(0.01, now)
-    gain.gain.linearRampToValueAtTime(0.5, now + 0.04)
-    gain.gain.linearRampToValueAtTime(0.35, now + 0.5)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.78)
-
-    osc.connect(gain)
-    gain.connect(master)
-
-    lfo.start(now)
-    osc.start(now)
-    lfo.stop(now + 0.8)
-    osc.stop(now + 0.8)
-
-    // Secondary quirky wobble bubble for a dizzy robotic texture
-    const bubOsc = ctx.createOscillator()
-    const bubGain = ctx.createGain()
-    bubOsc.type = 'sine'
-    bubOsc.frequency.setValueAtTime(720, now + 0.1)
-    bubOsc.frequency.exponentialRampToValueAtTime(280, now + 0.6)
-
-    bubGain.gain.setValueAtTime(0.01, now + 0.1)
-    bubGain.gain.linearRampToValueAtTime(0.25, now + 0.15)
-    bubGain.gain.exponentialRampToValueAtTime(0.001, now + 0.65)
-
-    bubOsc.connect(bubGain)
-    bubGain.connect(master)
-
-    bubOsc.start(now + 0.1)
-    bubOsc.stop(now + 0.66)
+      osc.start(start)
+      osc.stop(start + length + 0.01)
+    }
   }
 
   public startThinkingLoop() {

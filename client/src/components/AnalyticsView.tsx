@@ -121,9 +121,9 @@ export function AnalyticsView({ onBack, onOpenNote, onOpenTasks }: { onBack: () 
             )}
 
             <div className="an-kpis">
-              <Kpi icon={<FileText size={18}/>} tone="violet" label="Notes created" value={formatNumber(kpis.notes.value)} delta={kpis.notes}/>
-              <Kpi icon={<PenLine size={18}/>} tone="pink" label="Words written" value={formatNumber(kpis.words.value)} delta={kpis.words} hint={`${formatNumber(library.words)} in your library`}/>
-              <Kpi icon={<CheckSquare size={18}/>} tone="green" label="Tasks completed" value={formatNumber(kpis.tasks.value)} delta={kpis.tasks} hint={`${taskHealth.open} still open`}/>
+              <Kpi icon={<FileText size={18}/>} tone="notes" label="Notes created" value={formatNumber(kpis.notes.value)} delta={kpis.notes}/>
+              <Kpi icon={<PenLine size={18}/>} tone="words" label="Words written" value={formatNumber(kpis.words.value)} delta={kpis.words} hint={`${formatNumber(library.words)} in your library`}/>
+              <Kpi icon={<CheckSquare size={18}/>} tone="tasks" label="Tasks completed" value={formatNumber(kpis.tasks.value)} delta={kpis.tasks} hint={`${taskHealth.open} still open`}/>
               {kpis.chats && <Kpi icon={<Bot size={18}/>} tone="blue" label="Messages to Bip" value={formatNumber(kpis.chats.value)} delta={kpis.chats}/>}
               <Kpi icon={<CalendarCheck size={18}/>} tone="amber" label="Active days" value={<>{kpis.activeDays.value}<small>/{range}</small></>} delta={kpis.activeDays}/>
               <Kpi icon={<Flame size={18}/>} tone="orange" label="Current streak" value={<>{streak.current}<small> day{streak.current === 1 ? '' : 's'}</small></>} hint={`Best: ${streak.longest} day${streak.longest === 1 ? '' : 's'}`}/>

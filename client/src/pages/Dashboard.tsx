@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import type { Note, NoteInput } from '../types'
 import { ConfirmModal } from '../components/ConfirmModal'
+import { newReflection, reflectionAnswers, reflectionOfWeek, weekKey } from '../services/reflection'
 
 type Counts = { all: number; favorites: number; archive: number; trash: number }
 
@@ -112,32 +113,12 @@ export function Dashboard({
     return !current
   })
 
-  const [reflectionDismissed, setReflectionDismissed] = useState(() => localStorage.getItem('muse-dismiss-reflection') === 'true')
-
-  const existingReflection = notes.find(n =>
-    !n.deleted_at && !n.archived && (
-      n.title.trim().toLowerCase() === 'weekly reflection' ||
-      n.title.toLowerCase().startsWith('weekly reflection') ||
-      (n.tags && n.tags.includes('rituals') && n.tags.includes('personal'))
-    )
-  )
-
-  const handleReflectionClick = () => {
-    if (existingReflection) {
-      open(existingReflection)
-    } else {
-      create({
-        title: 'Weekly reflection',
-        content: '## Weekly Reflection\n\n### What gave me energy this week?\n\n### What do I want more of?\n\n',
-        tags: ['rituals', 'personal'],
-        favorite: true
-      })
-    }
-  }
-
-  const reflectionMatches = !query ||
-    'weekly reflection what gave me energy this week what do i want more of rituals personal'.includes(query.toLowerCase()) ||
-    Boolean(existingReflection && `${existingReflection.title} ${text(existingReflection.content)} ${existingReflection.tags.join(' ')}`.toLowerCase().includes(query.toLowerCase()))
+  const now = new Date()
+  const thisWeek = weekKey(now)
+  // Hidden for this week only; it asks again next Monday.
+  const [reflectionHiddenFor, setReflectionHiddenFor] = useState(() => localStorage.getItem('muse-reflection-hidden-week'))
+  const reflection = reflectionOfWeek(notes, now)
+  const openReflection = () => reflection ? open(reflection) : create(newReflection(now))
 
   return (
     <div className={`app-layout${collapsed ? ' sidebar-collapsed' : ''}`}>
@@ -271,7 +252,7 @@ export function Dashboard({
             <div className="note-grid">
               {visible.map((note, index) => {
                 const isResearch = note.kind === 'research' || note.specialized?.category === 'research'
-                const specColor = isResearch ? (note.specialized?.color || 'emerald') : note.specialized?.color
+                const specColor = isResearch ? (note.specialized?.color || 'amber') : note.specialized?.color
                 const specColorClass = specColor ? `specialized-color-${specColor}` : ''
                 const isSelected = selected.includes(note.id)
 
@@ -304,7 +285,7 @@ export function Dashboard({
                           {isSelected ? <Check size={13}/> : null}
                         </button>
                         {isResearch ? (
-                          <span className="specialized-card-label" style={{ color: '#059669', background: 'rgba(5, 150, 105, 0.12)' }}>Research</span>
+                          <span className="specialized-card-label" style={{ color: 'var(--muse-research)', background: 'var(--muse-research-soft)' }}>Research</span>
                         ) : note.kind === 'specialized' ? (
                           <span className="specialized-card-label">{note.specialized?.category || 'Specialized'}</span>
                         ) : (
@@ -400,53 +381,29 @@ export function Dashboard({
             </div>
           )}
 
-          {scope === 'all' && !reflectionDismissed && reflectionMatches && (
+          {scope === 'all' && !query && reflectionHiddenFor !== thisWeek && (
             <>
               <div className="list-heading pinned">
-                <h2>Pinned</h2>
-                <span>Your favorite thoughts, close at hand</span>
+                <h2>Weekly reflection</h2>
+                <span>A fresh page every Monday</span>
               </div>
-              <article
-                className="reflection"
-                role="button"
-                tabIndex={0}
-                onClick={handleReflectionClick}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    handleReflectionClick()
-                  }
-                }}
-                title={existingReflection ? 'Open weekly reflection' : 'Start weekly reflection'}
-              >
-                <div>✦</div>
-                <span>
-                  <h3>{existingReflection?.title || 'Weekly reflection'}</h3>
-                  <p>
-                    {existingReflection
-                      ? (text(existingReflection.content) || 'Open to continue your reflection…')
-                      : 'What gave me energy this week? What do I want more of?'}
-                  </p>
-                  {(existingReflection?.tags?.length ? existingReflection.tags : ['rituals', 'personal']).map(tag => (
-                    <b className="tag" key={tag}>{tag}</b>
-                  ))}
-                </span>
-                <div className="reflection-actions">
-                  <button
-                    type="button"
-                    className="reflection-dismiss"
-                    title="Dismiss reflection prompt"
-                    aria-label="Dismiss reflection prompt"
-                    onClick={e => {
-                      e.stopPropagation()
-                      setReflectionDismissed(true)
-                      localStorage.setItem('muse-dismiss-reflection', 'true')
-                    }}
-                  >
-                    <X size={15}/>
-                  </button>
-                  <strong className="reflection-arrow" title={existingReflection ? 'Open reflection' : 'Start reflection'}>↗</strong>
-                </div>
+              <article className="reflection">
+                <button type="button" className="reflection-open" onClick={openReflection}>
+                  <strong>{reflection ? 'Continue this week’s reflection' : 'Write this week’s reflection'}</strong>
+                  <span>{(reflection && reflectionAnswers(reflection.content)) || 'What gave me energy this week? What do I want more of?'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="reflection-dismiss"
+                  title="Hide until next week"
+                  aria-label="Hide the weekly reflection until next week"
+                  onClick={() => {
+                    setReflectionHiddenFor(thisWeek)
+                    localStorage.setItem('muse-reflection-hidden-week', thisWeek)
+                  }}
+                >
+                  <X size={16}/>
+                </button>
               </article>
             </>
           )}

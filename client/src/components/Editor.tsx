@@ -540,7 +540,7 @@ export function Editor({ note, onBack, save, refresh, trash, restore, permanentl
       </button>
       <div className="note-menu-wrap"><button className="header-icon" title="Note actions" onClick={() => setMenu(!menu)}><MoreHorizontal size={19}/></button>{menu && <div className="note-menu">{note.deleted_at ? <><button onClick={() => void manage(restore, 'Note restored.')}>Restore note</button><button className="danger" onClick={() => { setMenu(false); setDeletePermanentlyConfirm(true) }}>Delete permanently</button></> : <><button onClick={() => { setMenu(false); navigate('/graph?focus=' + note.id) }}>Show in graph</button><button onClick={() => void manage(async () => { await save({ archived: !note.archived }) }, note.archived ? 'Note unarchived.' : 'Note archived.')}>{note.archived ? 'Unarchive note' : 'Archive note'}</button><button className="danger" onClick={() => void manage(trash, 'Note moved to trash.')}>Move to trash</button></>}</div>}</div>
     </header>
-    <div className={`editor-canvas${isResearch ? ' research-canvas' : ''}${isSpecialized ? ` specialized-canvas specialized-color-${specializedNote?.color || (isResearch ? 'emerald' : 'blue')}` : ''}`}>
+    <div className={`editor-canvas${isResearch ? ' research-canvas' : ''}${isSpecialized ? ` specialized-canvas specialized-color-${specializedNote?.color || (isResearch ? 'amber' : 'blue')}` : ''}`}>
       {isResearch && <aside className="research-toc" aria-label="Research report table of contents"><strong>In this report</strong><nav>{researchHeadings.map((heading, index) => <button key={`${heading}-${index}`} onClick={() => scrollToResearchSection(index)}>{heading}</button>)}</nav></aside>}
       <div className={isResearch ? 'research-body' : undefined}>
       {isResearch && <header className="research-masthead"><span>Research report</span><p>{new Date(note.created_at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}<i/> {readingMinutes} min read {sourceCount ? <><i/> {sourceCount} sources</> : null}</p></header>}
@@ -554,12 +554,12 @@ export function Editor({ note, onBack, save, refresh, trash, restore, permanentl
                 <div className="specialized-color-swatches" title="Choose color accent for this note">
                   {[
                     { id: 'blue', color: '#2563eb', name: 'Ocean' },
-                    { id: 'purple', color: '#7c3aed', name: 'Lavender' },
+                    { id: 'purple', color: '#0c5a45', name: 'Forest' },
                     { id: 'emerald', color: '#059669', name: 'Emerald' },
                     { id: 'amber', color: '#d97706', name: 'Amber' },
                     { id: 'rose', color: '#e11d48', name: 'Rose' },
                     { id: 'teal', color: '#0d9488', name: 'Teal' },
-                    { id: 'indigo', color: '#4f46e5', name: 'Indigo' }
+                    { id: 'indigo', color: '#475569', name: 'Slate' }
                   ].map(c => (
                     <button
                       key={c.id}

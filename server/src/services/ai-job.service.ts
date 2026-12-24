@@ -97,7 +97,7 @@ async function process(job: AiJob) {
       content: generated.content,
       specialized: {
         category: 'research',
-        color: 'emerald',
+        color: 'amber',
         fields: {
           topic,
           reportType: job.payload?.reportType || 'research',

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUp,
-  Bot,
+  Bird,
   Brain,
   Calendar,
   CheckSquare,
@@ -32,6 +32,7 @@ import { chatModel } from '../services/settings'
 import { robotAudio, loadVoiceSettings } from '../services/robot-audio.service'
 import { tts } from '../services/tts.service'
 import { stt } from '../services/stt.service'
+import { BirdFigure } from './RobotCompanion/BirdFigure'
 import { FormattedMessage } from './FormattedMessage'
 import { ActionCards } from './ActionCards'
 import { MemoryModal } from './MemoryModal'
@@ -378,7 +379,7 @@ export function AssistantWorkspace({
       const errorMsg: ChatMessage = {
         id: `err-${Date.now()}`,
         role: 'assistant',
-        content: `Beep! ⚠️ ${cleanMsg}`,
+        content: cleanMsg,
         created_at: new Date().toISOString()
       }
       setMessages(prev => [...prev, errorMsg])
@@ -483,9 +484,7 @@ export function AssistantWorkspace({
                   <ArrowLeft size={16} />
                 </button>
               )}
-              <div className="assistant-bip-badge">
-                <Bot size={18} />
-              </div>
+              <div className="assistant-bird"><BirdFigure size={40} /></div>
               <div className="assistant-brand-meta">
                 <h2>Bip Assistant</h2>
                 <small>Autonomous Agent</small>
@@ -640,9 +639,7 @@ export function AssistantWorkspace({
         <div className="assistant-messages-container">
           {messages.length === 0 ? (
             <div className="assistant-welcome-screen">
-              <div className="welcome-bip-orb">
-                <Bot size={36} />
-              </div>
+              <div className="welcome-bird"><BirdFigure size={150} /></div>
               <h2>How can I help you today?</h2>
               <p>
                 I am Bip, your proactive personal assistant. I have full skills to create notes,
@@ -721,7 +718,7 @@ export function AssistantWorkspace({
                 >
                   {msg.role === 'assistant' && (
                     <div className="assistant-avatar">
-                      <Bot size={18} />
+                      <Bird size={18} />
                     </div>
                   )}
 
@@ -832,7 +829,7 @@ export function AssistantWorkspace({
               {loading && (
                 <div className="assistant-chat-row assistant-row">
                   <div className="assistant-avatar thinking">
-                    <Bot size={18} />
+                    <Bird size={18} />
                   </div>
                   <div className="assistant-bubble-content">
                     <div className="assistant-thinking-bubble">
