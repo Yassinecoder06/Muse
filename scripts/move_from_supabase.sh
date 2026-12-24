@@ -24,10 +24,19 @@ failed() {
 }
 trap failed ERR
 
+refuse_if_moved() {
+  if [ "$(new -c "select exists (select 1 from app_owner)" 2>/dev/null || true)" = t ]; then
+    trap - ERR; stop_old
+    echo "The new database already holds your Muse. Nothing was changed. Start it with: docker compose up -d" >&2
+    exit 1
+  fi
+}
+
 docker volume inspect "$VOLUME" >/dev/null
+refuse_if_moved
 echo "1/6 Building the new version (Muse keeps running)…"
 docker compose build -q server nginx
-docker pull -q postgres:17-alpine >/dev/null
+docker compose pull -q db
 
 echo "2/6 Stopping Muse and opening the old database…"
 docker compose stop server db >/dev/null 2>&1
@@ -42,15 +51,13 @@ fi
 echo "3/6 Backing up…"
 mkdir -p "$BACKUPS"; chmod 700 "$BACKUPS"
 BACKUP="$BACKUPS/before-plain-postgres-$(date +%F-%H%M%S).dump"
-(umask 077; old pg_dump -Fc > "$BACKUP")
+(umask 077; old pg_dump -Fc > "$BACKUP" 2>/dev/null)
 docker exec -i "$OLD" pg_restore -l < "$BACKUP" >/dev/null
 echo "    $BACKUP"
 
 echo "4/6 Copying your data…"
 docker compose up -d --wait db >/dev/null 2>&1
-if [ "$(new -c "select to_regclass('public.app_owner') is not null and exists (select 1 from app_owner)" 2>/dev/null || echo f)" = t ]; then
-  echo "The new database already holds a Muse. Nothing was copied." >&2; false
-fi
+refuse_if_moved
 COPYING=1
 docker compose run --rm -T -e MOVING=1 migrate
 old pg_dump --data-only --disable-triggers --schema=public --exclude-table=public.schema_migrations 2>/dev/null | new --single-transaction -f - >/dev/null
@@ -71,5 +78,8 @@ stop_old
 trap - ERR
 
 echo "6/6 Starting Muse…"
-docker compose up -d --remove-orphans --wait server nginx 2>&1 | grep -iE 'error|unhealthy' || true
+if ! docker compose up -d --remove-orphans --wait server nginx >/dev/null 2>&1; then
+  echo "Your data has moved, but Muse did not start. See why with: docker compose logs server" >&2
+  exit 1
+fi
 echo "Done. The old volume ($VOLUME) and the backup are still there; delete them when you are sure."
