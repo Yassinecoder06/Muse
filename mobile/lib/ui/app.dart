@@ -23,6 +23,7 @@ import 'today.dart';
 final _nav = GlobalKey<NavigatorState>();
 final _showToday = ValueNotifier(0); // the morning summary was tapped
 final _messenger = GlobalKey<ScaffoldMessengerState>();
+final _noTheme = ValueNotifier<String?>(null); // until the store is open
 
 class MuseApp extends StatefulWidget {
   const MuseApp({super.key, this.store});
@@ -59,6 +60,8 @@ class _MuseAppState extends State<MuseApp> with WidgetsBindingObserver {
       _messenger.currentState?.showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 8)));
       store.messages.value = null;
     });
+    // Android then opens the app's window in the same colours next time.
+    store.theme.addListener(() => Phone.call<void>('theme', store.theme.value));
     final setup = store.signedIn && await store.db.get('setup') == null;
     setState(() { _store = store; _setup = setup; });
     final launch = await Alarms.plugin.getNotificationAppLaunchDetails();
@@ -126,27 +129,31 @@ class _MuseAppState extends State<MuseApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final store = _store;
-    return MaterialApp(
-      title: 'Muse', navigatorKey: _nav, scaffoldMessengerKey: _messenger, debugShowCheckedModeBanner: false,
-      theme: museTheme(Brightness.light), darkTheme: museTheme(Brightness.dark),
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      supportedLocales: const [Locale('en', 'GB')], // weeks start on Monday
-      home: store == null
-          ? const Scaffold()
-          : ListenableBuilder(
-              listenable: store,
-              builder: (context, _) {
-                if (!store.signedIn || _signIn) {
-                  return SignInPage(store, onDone: () async {
-                    final setup = await store.db.get('setup') == null;
-                    setState(() { _signIn = false; _setup = setup; });
-                    await _connected(store);
-                    await _shared();
-                  });
-                }
-                if (_setup) return PhoneSetupPage(store, onDone: () { store.db.set('setup', 'done'); setState(() => _setup = false); });
-                return Home(store, onSignIn: () => setState(() => _signIn = true));
-              }),
+    return ValueListenableBuilder(
+      valueListenable: store?.theme ?? _noTheme,
+      builder: (context, theme, _) => MaterialApp(
+        title: 'Muse', navigatorKey: _nav, scaffoldMessengerKey: _messenger, debugShowCheckedModeBanner: false,
+        theme: museLight, darkTheme: museDark, themeMode: switch (theme) { 'light' => ThemeMode.light, 'dark' => ThemeMode.dark, _ => ThemeMode.system },
+        themeAnimationDuration: MediaQuery.maybeDisableAnimationsOf(context) == true ? Duration.zero : themeFade, themeAnimationCurve: Curves.easeInOut,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('en', 'GB')], // weeks start on Monday
+        home: store == null
+            ? const Scaffold()
+            : ListenableBuilder(
+                listenable: store,
+                builder: (context, _) {
+                  if (!store.signedIn || _signIn) {
+                    return SignInPage(store, onDone: () async {
+                      final setup = await store.db.get('setup') == null;
+                      setState(() { _signIn = false; _setup = setup; });
+                      await _connected(store);
+                      await _shared();
+                    });
+                  }
+                  if (_setup) return PhoneSetupPage(store, onDone: () { store.db.set('setup', 'done'); setState(() => _setup = false); });
+                  return Home(store, onSignIn: () => setState(() => _signIn = true));
+                }),
+      ),
     );
   }
 }

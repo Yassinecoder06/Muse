@@ -28,6 +28,7 @@ class Store extends ChangeNotifier {
   int waiting = 0;
   DateTime? lastSync;
   final messages = ValueNotifier<String?>(null);
+  final theme = ValueNotifier<String?>(null); // 'light', 'dark', or null: like the phone
 
   bool get signedIn => api?.session != null;
 
@@ -45,6 +46,7 @@ class Store extends ChangeNotifier {
         for (final json in await db.items(kind)) Entry(kind, json)
     ];
     notes = [for (final json in await db.items('note')) Note(json)]..sort((a, b) => b.updated.compareTo(a.updated));
+    theme.value = await db.get('theme');
     waiting = (await db.outbox()).length;
     // The background may have reached Muse since this screen could not.
     final synced = DateTime.tryParse(await db.get('last_sync') ?? '');
@@ -54,6 +56,11 @@ class Store extends ChangeNotifier {
     }
     if (schedule != null) onPhone = {for (final e in await schedule!(entries, lastSync)) e.key};
     notifyListeners();
+  }
+
+  Future<void> setTheme(String? value) async {
+    theme.value = value;
+    await db.set('theme', value);
   }
 
   // ---- signing in -------------------------------------------------------

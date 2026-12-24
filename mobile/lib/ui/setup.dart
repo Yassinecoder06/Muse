@@ -261,6 +261,16 @@ class _SettingsPageState extends State<SettingsPage> {
               PhoneChecks(s),
               const SizedBox(height: 12),
               Card(clipBehavior: Clip.antiAlias, child: ListTile(leading: const Icon(Icons.music_note), title: const Text('Alarm sound'), subtitle: Text(_sound ?? ''), trailing: const Icon(Icons.chevron_right), onTap: _pick)),
+              const SectionTitle('Appearance'),
+              ValueListenableBuilder(
+                valueListenable: s.theme,
+                builder: (context, theme, _) => SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: const [ButtonSegment(value: '', label: Text('Automatic')), ButtonSegment(value: 'light', label: Text('Light')), ButtonSegment(value: 'dark', label: Text('Dark'))],
+                  selected: {theme ?? ''}, onSelectionChanged: (choice) => s.setTheme(choice.single.isEmpty ? null : choice.single),
+                ),
+              ),
+              Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('Automatic follows your phone.', style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant))),
               const SectionTitle('Morning summary'),
               Card(
                 clipBehavior: Clip.antiAlias,

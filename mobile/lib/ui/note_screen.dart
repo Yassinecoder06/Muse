@@ -52,7 +52,11 @@ class _NoteScreenState extends State<NoteScreen> with WidgetsBindingObserver {
       ..setBackgroundColor(Colors.transparent)
       ..setNavigationDelegate(NavigationDelegate(onNavigationRequest: (r) => r.url.startsWith('about:') || r.url.startsWith('data:') ? NavigationDecision.navigate : NavigationDecision.prevent))
       ..addJavaScriptChannel('Muse', onMessageReceived: (m) => _heard(jsonDecode(m.message) as Map<String, dynamic>));
-    rootBundle.loadString('assets/editor.html').then((page) => _web.loadHtmlString(page.replaceAll('__NONCE__', base64Url.encode(List.generate(18, (_) => Random.secure().nextInt(256))))));
+    rootBundle.loadString('assets/editor.html').then((page) {
+      if (!mounted) return;
+      if (Theme.of(context).brightness == Brightness.dark) page = page.replaceFirst('<html>', '<html class="dark">'); // never opens white
+      _web.loadHtmlString(page.replaceAll('__NONCE__', base64Url.encode(List.generate(18, (_) => Random.secure().nextInt(256)))));
+    });
   }
 
   @override

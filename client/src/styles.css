@@ -5492,3 +5492,7 @@
   }
 }
 
+/* Switching light and dark: one fade of the whole page. Elements must not run
+   their own colour transitions underneath it, or they arrive late. */
+.theme-fade::view-transition-old(root), .theme-fade::view-transition-new(root) { animation-duration: .5s; animation-timing-function: ease-in-out; }
+.theme-fade *, .theme-fade *::before, .theme-fade *::after { transition: none !important; }

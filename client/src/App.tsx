@@ -1,9 +1,10 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Routes, Route, useNavigate, useParams } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { api } from './services/api'
 import { chatModel, setChatModel } from './services/settings'
+import { fadeTheme } from './services/theme'
 import type { Note, NoteInput, SpecializedCategory } from './types'
 import { Dashboard } from './pages/Dashboard'
 import { Editor } from './components/Editor'
@@ -137,7 +138,8 @@ function MuseApp() {
     onError: () => setToast('Could not update favorite status.')
   })
 
-  useEffect(() => {
+  // Layout effect: the page must have its new colours when the fade takes its picture.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
     localStorage.setItem('muse-theme', dark ? 'dark' : 'light')
   }, [dark])
@@ -232,7 +234,7 @@ function MuseApp() {
     open={note => navigate(`/note/${note.id}`)}
     toggleFavorite={(id, current) => toggleFavorite.mutate({ id, favorite: !current })}
     dark={dark}
-    toggleTheme={() => setDark(!dark)}
+    toggleTheme={() => fadeTheme(() => setDark(value => !value))}
     ask={() => navigate('/assistant')}
     research={() => setResearch(true)}
     specialized={() => setSpecialized(true)}

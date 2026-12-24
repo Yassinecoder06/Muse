@@ -15,22 +15,32 @@ extension TypeStyle on EntryType {
       };
   IconData get icon => switch (this) { EntryType.task => Icons.check_circle_outline, EntryType.event => Icons.event, EntryType.alarm => Icons.alarm, EntryType.note => Icons.sticky_note_2_outlined };
 
-  Color color(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return switch (this) {
-      EntryType.task => dark ? const Color(0xFF7DB2FF) : const Color(0xFF1D5FD1),
-      EntryType.event => dark ? const Color(0xFF4FD1B5) : const Color(0xFF0B7A66),
-      EntryType.alarm => dark ? const Color(0xFFFF9D66) : const Color(0xFFC2410C),
-      EntryType.note => dark ? const Color(0xFFBFA3FF) : museViolet,
-    };
-  }
+  Color color(BuildContext context) => (Theme.of(context).extension<TypeColors>() ?? TypeColors.light).of[this]!;
 }
+
+/// Part of the theme, so that these fade with everything else.
+class TypeColors extends ThemeExtension<TypeColors> {
+  const TypeColors(this.of);
+  final Map<EntryType, Color> of;
+
+  static const light = TypeColors({EntryType.task: Color(0xFF1D5FD1), EntryType.event: Color(0xFF0B7A66), EntryType.alarm: Color(0xFFC2410C), EntryType.note: museViolet});
+  static const dark = TypeColors({EntryType.task: Color(0xFF7DB2FF), EntryType.event: Color(0xFF4FD1B5), EntryType.alarm: Color(0xFFFF9D66), EntryType.note: Color(0xFFBFA3FF)});
+
+  @override
+  TypeColors copyWith({Map<EntryType, Color>? of}) => TypeColors(of ?? this.of);
+  @override
+  TypeColors lerp(TypeColors? other, double t) => other == null ? this : TypeColors({for (final type in EntryType.values) type: Color.lerp(of[type], other.of[type], t)!});
+}
+
+const themeFade = Duration(milliseconds: 500);
+final museLight = museTheme(Brightness.light), museDark = museTheme(Brightness.dark);
 
 ThemeData museTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final scheme = ColorScheme.fromSeed(seedColor: museViolet, brightness: brightness).copyWith(primary: dark ? const Color(0xFFBFA3FF) : museViolet, onPrimary: dark ? const Color(0xFF24104F) : Colors.white, surface: dark ? const Color(0xFF14131B) : const Color(0xFFFAF9FC), surfaceContainerLow: dark ? const Color(0xFF1D1B26) : Colors.white);
   return ThemeData(
     colorScheme: scheme,
+    extensions: [dark ? TypeColors.dark : TypeColors.light],
     scaffoldBackgroundColor: scheme.surface,
     appBarTheme: AppBarTheme(systemOverlayStyle: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark), backgroundColor: scheme.surface, scrolledUnderElevation: 0, centerTitle: false, titleTextStyle: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: scheme.onSurface)),
     cardTheme: CardThemeData(elevation: 0, margin: EdgeInsets.zero, color: scheme.surfaceContainerLow, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: scheme.outlineVariant.withValues(alpha: .5)))),

@@ -1,6 +1,7 @@
 package app.muse.muse_mobile
 
 import android.app.NotificationManager
+import android.app.UiModeManager
 import android.content.ComponentName
 import android.content.Intent
 import android.media.RingtoneManager
@@ -62,6 +63,12 @@ class MainActivity : FlutterActivity() {
                     "name" -> result.success(Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
                     "fullScreenOn" -> result.success(Build.VERSION.SDK_INT < 34 || getSystemService(NotificationManager::class.java).canUseFullScreenIntent())
                     "batteryOn" -> result.success(getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
+                    "theme" -> {
+                        if (Build.VERSION.SDK_INT >= 31) getSystemService(UiModeManager::class.java).setApplicationNightMode(
+                            when (call.arguments) { "light" -> UiModeManager.MODE_NIGHT_NO; "dark" -> UiModeManager.MODE_NIGHT_YES; else -> UiModeManager.MODE_NIGHT_AUTO } // AUTO: like the phone
+                        )
+                        result.success(null)
+                    }
                     "listen" -> { ListenService.start(this@MainActivity); result.success(null) }
                     "stopListening" -> result.success(stopService(Intent(this@MainActivity, ListenService::class.java)))
                     "connected" -> result.success(ListenService.connected)

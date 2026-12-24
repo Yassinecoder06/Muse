@@ -13,6 +13,7 @@ import 'package:muse_mobile/ui/entry_tile.dart';
 import 'package:muse_mobile/ui/note_screen.dart';
 import 'package:muse_mobile/ui/notes.dart';
 import 'package:muse_mobile/ui/ring.dart';
+import 'package:muse_mobile/ui/theme.dart';
 import 'fake_muse.dart';
 
 void main() {
@@ -118,6 +119,36 @@ void main() {
       expect(t.takeException(), null, reason: 'ringing');
     });
   }
+
+  testWidgets('light and dark: chosen in Settings, faded, kept, and reset by signing out', (t) async {
+    final (store, _) = await open(t);
+    ThemeData now() => Theme.of(t.element(find.byType(Scaffold).last));
+    await t.runAsync(() async {
+      await t.tap(find.byTooltip('Settings'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('Dark'), 200, scrollable: find.byType(Scrollable).last);
+    expect(now().brightness, Brightness.light);
+    await t.runAsync(() async {
+      await t.tap(find.text('Dark'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await t.pump();
+    await t.pump(themeFade ~/ 2);
+    final half = now();
+    expect([museLight.colorScheme.surface, museDark.colorScheme.surface], isNot(contains(half.colorScheme.surface)));
+    expect([TypeColors.light.of[EntryType.task], TypeColors.dark.of[EntryType.task]], isNot(contains(half.extension<TypeColors>()!.of[EntryType.task])));
+    await t.pumpAndSettle();
+    expect(now().colorScheme.surface, museDark.colorScheme.surface);
+    expect(await t.runAsync(() => store.db.get('theme')), 'dark');
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await t.pumpAndSettle();
+    expect(now().brightness, Brightness.dark);
+    await t.runAsync(store.signOut);
+    await t.pumpAndSettle();
+    expect((store.theme.value, now().brightness), (null, Brightness.light));
+  });
 
   testWidgets('add an alarm for a calendar day', (t) async {
     final (store, _) = await open(t);
