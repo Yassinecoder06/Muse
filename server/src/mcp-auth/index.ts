@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto'
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 import { mcpPublicUrl } from '../utils/env.js'
 import { approvalCanBeDecided, validAccessRow } from './oauth-logic.js'
 import type { Approval, ApprovalMode } from './internal.js'
 import { isValidTimezone } from '../utils/timezone.js'
 export { onModeChange } from './internal-crypto.js'
 
-const db = supabase as unknown as { from: (table: string) => any }
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const checked = (result: { data: any; error: { message: string } | null }): any => {
   if (result.error) throw new Error(result.error.message)
@@ -43,7 +42,7 @@ export async function verifyAccessToken(token: string): Promise<AccessClaims | n
   const allowed = new Set<string>(client.scopes ?? [])
   const scopes = (row.scopes as string[]).filter(scope => allowed.has(scope))
   const settings = await getMcpSettings(row.user_id)
-  void db.from('mcp_tokens').update({ last_used_at: new Date().toISOString() }).eq('id', row.id)
+  void db.from('mcp_tokens').update({ last_used_at: new Date().toISOString() }).eq('id', row.id).then(({ error }) => { if (error) console.error('Could not save when a connected app was last used', error) })
   return { userId: row.user_id, clientId: row.client_id, scopes, approvalMode: client.approval_mode || settings.defaultMode }
 }
 
@@ -220,7 +219,7 @@ export async function rememberTimezone(userId: string, zone: string | undefined)
   try {
     const row = checked(await db.from('mcp_settings').select('timezone').eq('user_id', userId).maybeSingle())
     if (row && row.timezone !== 'UTC') return
-    checked(await db.from('mcp_settings').upsert({ user_id: userId, timezone: zone, updated_at: new Date().toISOString() }).select('user_id').single())
+    checked(await db.from('mcp_settings').upsert({ user_id: userId, timezone: zone, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }).select('user_id').single())
   } catch (error) {
     zoneKnown.delete(userId)
     console.warn('[mcp] Could not save the timezone', error)

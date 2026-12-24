@@ -8,7 +8,7 @@ import {
   type AuthenticationResponseJSON,
   type RegistrationResponseJSON
 } from '@simplewebauthn/server'
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 import { clearSessionCookie, createSession, SESSION_COOKIE, sessionCookie } from '../services/session.service.js'
 import { env, webauthn } from '../utils/env.js'
 import { decryptIfPresent } from '../utils/crypto.js'
@@ -19,7 +19,7 @@ const CHALLENGE_TTL_SECONDS = 5 * 60
 const user = (req: Request) => req.userId!
 
 async function createChallenge(userId: string | null, purpose: 'registration' | 'authentication', challenge: string) {
-  const { data, error } = await supabase.from('webauthn_challenges').insert({
+  const { data, error } = await db.from('webauthn_challenges').insert({
     user_id: userId,
     purpose,
     challenge_hash: hashChallenge(challenge),
@@ -30,14 +30,14 @@ async function createChallenge(userId: string | null, purpose: 'registration' | 
 }
 
 async function challengeMatches(id: string, purpose: 'registration' | 'authentication', userId: string | null, challenge: string) {
-  const { data, error } = await supabase.from('webauthn_challenges').select('challenge_hash,user_id,expires_at,used_at').eq('id', id).eq('purpose', purpose).single()
+  const { data, error } = await db.from('webauthn_challenges').select('challenge_hash,user_id,expires_at,used_at').eq('id', id).eq('purpose', purpose).single()
   if (error || !data || !challengeIsUsable(data)) return false
   if (userId && data.user_id !== userId) return false
   return challengeHashMatches(challenge, data.challenge_hash)
 }
 
 async function consumeChallenge(id: string) {
-  const { error } = await supabase.from('webauthn_challenges').update({ used_at: new Date().toISOString() }).eq('id', id).is('used_at', null)
+  const { error } = await db.from('webauthn_challenges').update({ used_at: new Date().toISOString() }).eq('id', id).is('used_at', null)
   if (error) throw error
 }
 
@@ -49,9 +49,9 @@ function dbCredential(row: StoredCredential) {
 
 export async function vaultStatus(req: Request, res: Response, next: NextFunction) {
   try {
-    const { data, error } = await supabase.from('user_vaults').select('vault_check_ciphertext,encryption_version,setup_completed_at,migration_status,migration_verified_at').eq('user_id', user(req)).maybeSingle()
+    const { data, error } = await db.from('user_vaults').select('vault_check_ciphertext,encryption_version,setup_completed_at,migration_status,migration_verified_at').eq('user_id', user(req)).maybeSingle()
     if (error) throw error
-    const { count, error: countError } = await supabase.from('webauthn_credentials').select('*', { count: 'exact', head: true }).eq('user_id', user(req)).is('revoked_at', null)
+    const { count, error: countError } = await db.from('webauthn_credentials').select('*', { count: 'exact', head: true }).eq('user_id', user(req)).is('revoked_at', null)
     if (countError) throw countError
     res.json({ userId: user(req), email: req.userEmail || null, configured: !!data?.setup_completed_at, vaultCheck: data?.vault_check_ciphertext || null, encryptionVersion: data?.encryption_version || 2, migrationStatus: data?.migration_status || 'legacy', migrationVerifiedAt: data?.migration_verified_at || null, passkeyCount: count || 0 })
   } catch (error) { next(error) }
@@ -60,16 +60,16 @@ export async function vaultStatus(req: Request, res: Response, next: NextFunctio
 export async function setupVault(req: Request, res: Response, next: NextFunction) {
   try {
     const body = z.object({ vaultCheck: z.string().min(20).max(2000) }).parse(req.body)
-    const { data: existing, error: existingError } = await supabase.from('user_vaults').select('setup_completed_at').eq('user_id', user(req)).maybeSingle()
+    const { data: existing, error: existingError } = await db.from('user_vaults').select('setup_completed_at').eq('user_id', user(req)).maybeSingle()
     if (existingError) throw existingError
     if (existing?.setup_completed_at) return res.status(409).json({ error: 'This Secure Vault is already configured. Use your recovery key to unlock it; do not create a replacement key.' })
-    const { error } = await supabase.from('user_vaults').upsert({ user_id: user(req), vault_check_ciphertext: body.vaultCheck, encryption_version: 2, setup_completed_at: new Date().toISOString(), migration_status: 'legacy' }, { onConflict: 'user_id' })
+    const { error } = await db.from('user_vaults').upsert({ user_id: user(req), vault_check_ciphertext: body.vaultCheck, encryption_version: 2, setup_completed_at: new Date().toISOString(), migration_status: 'legacy' }, { onConflict: 'user_id' })
     if (error) throw error
     res.status(201).json({ configured: true })
   } catch (error) { next(error) }
 }
 
-// PostgREST returns ISO 8601 timestamps with a numeric offset (for example
+// Postgres returns ISO 8601 timestamps with a numeric offset (for example
 // `2026-08-23T12:34:56.789+00:00`), while Zod's default `.datetime()` only
 // accepts the trailing `Z` form. Vault records are read and later written
 // back by the browser, so accept either standard UTC representation.
@@ -86,7 +86,7 @@ const recordSchema = z.object({
 export async function listVaultRecords(req: Request, res: Response, next: NextFunction) {
   try {
     const type = z.enum(['note', 'template', 'research_document', 'research_artifact', 'report_metadata', 'attachment']).optional().parse(req.query.type)
-    let query = supabase.from('vault_records').select('id,record_type,ciphertext,encryption_version,revision,created_at,updated_at,deleted_at').eq('user_id', user(req)).order('updated_at', { ascending: false })
+    let query = db.from('vault_records').select('id,record_type,ciphertext,encryption_version,revision,created_at,updated_at,deleted_at').eq('user_id', user(req)).order('updated_at', { ascending: false })
     if (type) query = query.eq('record_type', type)
     const { data, error } = await query
     if (error) throw error
@@ -97,9 +97,9 @@ export async function listVaultRecords(req: Request, res: Response, next: NextFu
 export async function upsertVaultRecords(req: Request, res: Response, next: NextFunction) {
   try {
     const records = z.object({ records: z.array(recordSchema).min(1).max(100) }).parse(req.body).records
-    // The Express client uses the service role, so enforce ownership before an
+    // The database does not know who is asking, so enforce ownership before an
     // upsert conflict could ever move an opaque record between accounts.
-    const { data: existing, error: existingError } = await supabase.from('vault_records').select('id,user_id,revision,created_at').in('id', records.map(record => record.id))
+    const { data: existing, error: existingError } = await db.from('vault_records').select('id,user_id,revision,created_at').in('id', records.map(record => record.id))
     if (existingError) throw existingError
     if ((existing || []).some(record => record.user_id !== user(req))) return res.status(403).json({ error: 'A vault record belongs to another account.' })
     const existingById = new Map((existing || []).map(record => [record.id, record]))
@@ -108,7 +108,7 @@ export async function upsertVaultRecords(req: Request, res: Response, next: Next
       const current = existingById.get(record.id)
       return { id: record.id, user_id: user(req), record_type: record.recordType, ciphertext: record.ciphertext, encryption_version: 2, revision: record.revision || 1, created_at: current?.created_at || record.createdAt || new Date().toISOString(), updated_at: record.updatedAt || new Date().toISOString(), deleted_at: record.deletedAt ?? null }
     })
-    const { error } = await supabase.from('vault_records').upsert(values, { onConflict: 'id' })
+    const { error } = await db.from('vault_records').upsert(values, { onConflict: 'id' })
     if (error) throw error
     res.status(201).json({ saved: values.length })
   } catch (error) { next(error) }
@@ -124,15 +124,15 @@ export async function setMigrationStatus(req: Request, res: Response, next: Next
       update.migration_verified_at = verifiedAt
       // Legacy rows remain intact. This additive marker makes it possible to
       // audit which legacy notes have a same-ID encrypted envelope.
-      const { data: noteRecords, error: recordsError } = await supabase.from('vault_records').select('id').eq('user_id', user(req)).eq('record_type', 'note')
+      const { data: noteRecords, error: recordsError } = await db.from('vault_records').select('id').eq('user_id', user(req)).eq('record_type', 'note')
       if (recordsError) throw recordsError
       const ids = (noteRecords || []).map(record => record.id)
       if (ids.length) {
-        const { error: notesError } = await supabase.from('notes').update({ vault_migrated_at: verifiedAt }).eq('user_id', user(req)).in('id', ids)
+        const { error: notesError } = await db.from('notes').update({ vault_migrated_at: verifiedAt }).eq('user_id', user(req)).in('id', ids)
         if (notesError) throw notesError
       }
     }
-    const { error } = await supabase.from('user_vaults').update(update).eq('user_id', user(req))
+    const { error } = await db.from('user_vaults').update(update).eq('user_id', user(req))
     if (error) throw error
     res.json({ status: body.status })
   } catch (error) { next(error) }
@@ -147,13 +147,13 @@ export async function legacyExport(req: Request, res: Response, next: NextFuncti
     const userId = user(req)
     const legacyNotes = (await Promise.all(['all', 'archive', 'trash'].map(scope => notes.list(userId, scope)))).flat()
     const uniqueNotes = [...new Map(legacyNotes.map(note => [note.id, note])).values()]
-    const { data: documents, error: documentsError } = await supabase.from('research_documents').select('id,filename,mime,size,content,created_at,scan_status,scan_notes').eq('user_id', userId)
+    const { data: documents, error: documentsError } = await db.from('research_documents').select('id,filename,mime,size,content,created_at,scan_status,scan_notes').eq('user_id', userId)
     if (documentsError) throw documentsError
-    const { data: artifacts, error: artifactsError } = await supabase.from('research_artifacts').select('id,job_id,stage,content,created_at').eq('user_id', userId)
+    const { data: artifacts, error: artifactsError } = await db.from('research_artifacts').select('id,job_id,stage,content,created_at').eq('user_id', userId)
     if (artifactsError) throw artifactsError
-    const { data: reports, error: reportsError } = await supabase.from('report_metadata').select('*').eq('user_id', userId)
+    const { data: reports, error: reportsError } = await db.from('report_metadata').select('*').eq('user_id', userId)
     if (reportsError) throw reportsError
-    const { data: images, error: imagesError } = await supabase.from('images').select('id,note_id,mime,size,data,created_at').eq('user_id', userId)
+    const { data: images, error: imagesError } = await db.from('images').select('id,note_id,mime,size,data,created_at').eq('user_id', userId)
     if (imagesError) throw imagesError
     res.json({
       notes: uniqueNotes,
@@ -167,7 +167,7 @@ export async function legacyExport(req: Request, res: Response, next: NextFuncti
 
 export async function registrationOptions(req: Request, res: Response, next: NextFunction) {
   try {
-    const { data, error } = await supabase.from('webauthn_credentials').select('credential_id,transports').eq('user_id', user(req)).is('revoked_at', null)
+    const { data, error } = await db.from('webauthn_credentials').select('credential_id,transports').eq('user_id', user(req)).is('revoked_at', null)
     if (error) throw error
     const options = await generateRegistrationOptions({
       rpName: webauthn.rpName,
@@ -197,7 +197,7 @@ export async function verifyRegistration(req: Request, res: Response, next: Next
     if (!verification.verified || !verification.registrationInfo) return res.status(400).json({ error: 'Muse could not verify this passkey.' })
     const credential = verification.registrationInfo.credential
     const transports = Array.isArray((body.response as any)?.response?.transports) ? (body.response as any).response.transports : []
-    const { error } = await supabase.from('webauthn_credentials').insert({
+    const { error } = await db.from('webauthn_credentials').insert({
       user_id: user(req), credential_id: credential.id, public_key: Buffer.from(credential.publicKey).toString('base64url'), counter: credential.counter,
       transports, device_type: verification.registrationInfo.credentialDeviceType, backed_up: verification.registrationInfo.credentialBackedUp,
       name: body.name || 'Passkey'
@@ -220,7 +220,7 @@ export async function verifyAuthentication(req: Request, res: Response, next: Ne
   try {
     const body = z.object({ challengeId: z.string().uuid(), response: z.any() }).parse(req.body)
     const response = body.response as AuthenticationResponseJSON
-    const { data, error } = await supabase.from('webauthn_credentials').select('id,user_id,credential_id,public_key,counter,transports,name,created_at,last_used_at,revoked_at').eq('credential_id', response.id).is('revoked_at', null).single()
+    const { data, error } = await db.from('webauthn_credentials').select('id,user_id,credential_id,public_key,counter,transports,name,created_at,last_used_at,revoked_at').eq('credential_id', response.id).is('revoked_at', null).single()
     if (error || !data) return res.status(401).json({ error: 'This passkey is not registered with Muse.' })
     const credential = data as StoredCredential
     const verification = await verifyAuthenticationResponse({
@@ -233,13 +233,11 @@ export async function verifyAuthentication(req: Request, res: Response, next: Ne
     })
     if (!verification.verified) return res.status(401).json({ error: 'Muse could not verify this passkey.' })
     if (!counterAdvanced(Number(credential.counter), verification.authenticationInfo.newCounter)) return res.status(401).json({ error: 'This passkey counter moved backwards. Revoke this credential and add the device again.' })
-    const { error: updateError } = await supabase.from('webauthn_credentials').update({ counter: verification.authenticationInfo.newCounter, last_used_at: new Date().toISOString(), device_type: verification.authenticationInfo.credentialDeviceType, backed_up: verification.authenticationInfo.credentialBackedUp }).eq('id', credential.id)
+    const { error: updateError } = await db.from('webauthn_credentials').update({ counter: verification.authenticationInfo.newCounter, last_used_at: new Date().toISOString(), device_type: verification.authenticationInfo.credentialDeviceType, backed_up: verification.authenticationInfo.credentialBackedUp }).eq('id', credential.id)
     if (updateError) throw updateError
     await consumeChallenge(body.challengeId)
-    const { data: account } = await supabase.auth.admin.getUserById(credential.user_id)
-    const email = account.user?.email || undefined
-    const token = createSession(credential.user_id, email)
-    res.cookie(SESSION_COOKIE, token, sessionCookie(token)).json({ authenticated: true, userId: credential.user_id, email: email || null })
+    const token = createSession(credential.user_id)
+    res.cookie(SESSION_COOKIE, token, sessionCookie(token)).json({ authenticated: true, userId: credential.user_id, email: null })
   } catch (error) { next(error) }
 }
 
@@ -260,7 +258,7 @@ export async function logout(_req: Request, res: Response) {
 
 export async function listPasskeys(req: Request, res: Response, next: NextFunction) {
   try {
-    const { data, error } = await supabase.from('webauthn_credentials').select('id,name,device_type,backed_up,created_at,last_used_at,revoked_at').eq('user_id', user(req)).order('created_at', { ascending: false })
+    const { data, error } = await db.from('webauthn_credentials').select('id,name,device_type,backed_up,created_at,last_used_at,revoked_at').eq('user_id', user(req)).order('created_at', { ascending: false })
     if (error) throw error
     res.json(data || [])
   } catch (error) { next(error) }
@@ -269,7 +267,7 @@ export async function listPasskeys(req: Request, res: Response, next: NextFuncti
 export async function revokePasskey(req: Request, res: Response, next: NextFunction) {
   try {
     const id = z.string().uuid().parse(req.params.id)
-    const { error } = await supabase.from('webauthn_credentials').update({ revoked_at: new Date().toISOString() }).eq('id', id).eq('user_id', user(req)).is('revoked_at', null)
+    const { error } = await db.from('webauthn_credentials').update({ revoked_at: new Date().toISOString() }).eq('id', id).eq('user_id', user(req)).is('revoked_at', null)
     if (error) throw error
     res.status(204).end()
   } catch (error) { next(error) }

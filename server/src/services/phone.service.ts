@@ -1,4 +1,4 @@
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 
 const TICK_MS = 15_000
 
@@ -27,7 +27,7 @@ export function addPhoneStream(userId: string, stream: PhoneStream) {
 // A phone that is not connected syncs when it comes back.
 export async function pingPhones() {
   if (!streams.size) return
-  const { data, error } = await supabase.from('phones').update({ ping_at: null }).not('ping_at', 'is', null).in('user_id', [...streams.keys()]).select('user_id')
+  const { data, error } = await db.from('phones').update({ ping_at: null }).not('ping_at', 'is', null).in('user_id', [...streams.keys()]).select('user_id')
   if (error) throw error
   for (const { user_id } of data || []) for (const stream of streams.get(user_id) ?? []) stream.write('data: sync\n\n')
 }

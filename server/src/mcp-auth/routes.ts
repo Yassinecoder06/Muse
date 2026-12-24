@@ -5,9 +5,8 @@ import { owner } from '../services/owner.service.js'
 import { loginLimiter, oauthLimiter } from '../middleware/rate-limit.js'
 import { requireAuth } from '../middleware/auth.js'
 import { mcpPublicUrl } from '../utils/env.js'
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 // The project does not yet generate Supabase Database types for app tables.
-const db = supabase as unknown as { from: (table: string) => any }
 import { decideApproval, getApproval, getMcpSettings } from './index.js'
 import { DEFAULT_SCOPES, LOCAL_USER_ID, SCOPES, createOpaqueToken, newFamilyId, type McpScope } from './internal.js'
 import { constantTimeEqual, notifyModeChange, tokenHash } from './internal-crypto.js'
@@ -427,7 +426,7 @@ mcpApiRouter.put('/settings', async (req, res, next) => {
     done(
       await db
         .from('mcp_settings')
-        .upsert({ user_id: req.userId!, default_mode: b.defaultMode, timezone: b.timezone, updated_at: new Date().toISOString() })
+        .upsert({ user_id: req.userId!, default_mode: b.defaultMode, timezone: b.timezone, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
     )
     notifyModeChange(req.userId!, null, b.defaultMode)
     res.json(b)

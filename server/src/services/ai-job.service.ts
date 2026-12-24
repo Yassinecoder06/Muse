@@ -1,4 +1,4 @@
-import { supabase } from '../supabase/client.js'
+import { db, sql } from '../db.js'
 import { ai, contextBudgetChars, type HistoryItem } from './ai.service.js'
 import { notes } from './note.repository.js'
 import { vectors } from './vector.service.js'
@@ -14,30 +14,30 @@ export class AiQueueLimitError extends Error {}
 export const jobs = {
   async enqueue(userId: string, noteId: string | null, type: AiJobType, payload: any = {}) {
     if (noteId) await notes.get(userId, noteId)
-    const { data: active, error: activeError } = await supabase.from('ai_jobs').select('id').eq('user_id', userId).in('status', ['queued', 'processing']).limit(1)
+    const { data: active, error: activeError } = await db.from('ai_jobs').select('id').eq('user_id', userId).in('status', ['queued', 'processing']).limit(1)
     if (activeError) throw activeError
     if (active?.length) throw new AiQueueLimitError('Muse is already working on one of your requests. Please wait a moment.')
-    const { data, error } = await supabase.from('ai_jobs').insert({ user_id: userId, note_id: noteId, type, payload }).select().single()
+    const { data, error } = await db.from('ai_jobs').insert({ user_id: userId, note_id: noteId, type, payload }).select().single()
     // The partial unique index (migration 016) catches the race the check above can't.
     if (error?.code === '23505') throw new AiQueueLimitError('Muse is already working on one of your requests. Please wait a moment.')
     if (error) throw error
-    const { count } = await supabase.from('ai_jobs').select('*', { count: 'exact', head: true }).eq('status', 'queued').lte('created_at', data.created_at)
+    const { count } = await db.from('ai_jobs').select('*', { count: 'exact', head: true }).eq('status', 'queued').lte('created_at', data.created_at)
     return { ...data, queuePosition: count || 1 } as AiJob & { queuePosition: number }
   },
   async get(userId: string, id: string) {
-    const { data, error } = await supabase.from('ai_jobs').select().eq('id', id).eq('user_id', userId).single()
+    const { data, error } = await db.from('ai_jobs').select().eq('id', id).eq('user_id', userId).single()
     if (error) throw error
     return data as AiJob
   },
   async active(userId: string) {
-    const { data, error } = await supabase.from('ai_jobs').select('type').eq('user_id', userId).in('status', ['queued', 'processing']).order('created_at', { ascending: true }).limit(1)
+    const { data, error } = await db.from('ai_jobs').select('type').eq('user_id', userId).in('status', ['queued', 'processing']).order('created_at', { ascending: true }).limit(1)
     if (error) throw error
     return (data?.[0] as { type: AiJobType } | undefined) ?? null
   },
-  async complete(id: string, result: Record<string, unknown>) { const { error } = await supabase.from('ai_jobs').update({ status: 'complete', result, finished_at: new Date().toISOString(), error: null }).eq('id', id); if (error) throw error },
-  async progress(id: string, result: Record<string, unknown>) { const { error } = await supabase.from('ai_jobs').update({ result }).eq('id', id); if (error) throw error },
-  async fail(id: string, error: unknown) { const message = error instanceof Error ? error.message : 'Muse could not complete this request.'; const { error: updateError } = await supabase.from('ai_jobs').update({ status: 'failed', error: message.slice(0, 500), finished_at: new Date().toISOString() }).eq('id', id); if (updateError) throw updateError },
-  async cleanup() { await supabase.from('ai_jobs').delete().eq('status', 'complete').neq('type', 'research').lt('finished_at', new Date(Date.now() - 60 * 60 * 1000).toISOString()); await supabase.from('ai_jobs').delete().eq('status', 'failed').neq('type', 'research').lt('finished_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()) }
+  async complete(id: string, result: Record<string, unknown>) { const { error } = await db.from('ai_jobs').update({ status: 'complete', result, finished_at: new Date().toISOString(), error: null }).eq('id', id); if (error) throw error },
+  async progress(id: string, result: Record<string, unknown>) { const { error } = await db.from('ai_jobs').update({ result }).eq('id', id); if (error) throw error },
+  async fail(id: string, error: unknown) { const message = error instanceof Error ? error.message : 'Muse could not complete this request.'; const { error: updateError } = await db.from('ai_jobs').update({ status: 'failed', error: message.slice(0, 500), finished_at: new Date().toISOString() }).eq('id', id); if (updateError) throw updateError },
+  async cleanup() { await db.from('ai_jobs').delete().eq('status', 'complete').neq('type', 'research').lt('finished_at', new Date(Date.now() - 60 * 60 * 1000).toISOString()); await db.from('ai_jobs').delete().eq('status', 'failed').neq('type', 'research').lt('finished_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()) }
 }
 
 async function process(job: AiJob) {
@@ -128,10 +128,8 @@ export function startAiWorker() {
   async function workerLoop(doesMaintenance: boolean) {
     const loop = async () => {
       try {
-        if (doesMaintenance && Date.now() - lastMaintenance > 60_000) { await supabase.rpc('requeue_stuck_ai_jobs'); await jobs.cleanup(); lastMaintenance = Date.now() }
-        const { data, error } = await supabase.rpc('claim_next_ai_job')
-        if (error) throw error
-        const job = (data || [])[0] as AiJob | undefined
+        if (doesMaintenance && Date.now() - lastMaintenance > 60_000) { await sql('select requeue_stuck_ai_jobs()'); await jobs.cleanup(); lastMaintenance = Date.now() }
+        const [job] = await sql<AiJob>('select * from claim_next_ai_job()')
         if (job) { try { await jobs.complete(job.id, await process(job)) } catch (error) { await jobs.fail(job.id, error) } }
         setTimeout(loop, job ? 0 : 1000)
       } catch (error) { console.error('AI queue worker error', error); setTimeout(loop, 3000) }

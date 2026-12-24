@@ -1,4 +1,3 @@
-import { qdrant } from '../qdrant/client.js'
 import { vectors } from './vector.service.js'
 import { notes } from './note.repository.js'
 
@@ -17,7 +16,7 @@ export type GraphEdge = { source: string; target: string; strength: number; reas
 export type GraphData = { nodes: GraphNode[]; edges: GraphEdge[] }
 
 // The graph is derived, never stored: edges come from the note embeddings that
-// already live in Qdrant (cosine similarity between points) plus shared tags.
+// already stored for search (cosine similarity between notes) plus shared tags.
 // This keeps it in sync with the RAG pipeline — the same vectors that power
 // "Ask my notes" define which dots connect here.
 const SIMILARITY_THRESHOLD = 0.72
@@ -32,25 +31,6 @@ function cosine(a: number[], b: number[]) {
   for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
   if (!na || !nb) return 0
   return dot / (Math.sqrt(na) * Math.sqrt(nb))
-}
-
-async function userVectors(userId: string) {
-  const found = new Map<string, number[]>()
-  const collection = await vectors.collectionFor(userId)
-  let offset: string | number | undefined
-  do {
-    // A new embedding model's collection may not exist until its first re-index.
-    const page = await qdrant.scroll(collection, { filter: { must: [{ key: 'userId', match: { value: userId } }] }, with_vector: true, limit: 100, ...(offset !== undefined ? { offset } : {}) }).catch(() => null)
-    if (!page) return found
-    for (const point of page.points) {
-      const noteId = String((point.payload as Record<string, unknown>)?.noteId || point.id || '')
-      const vector = Array.isArray(point.vector) ? point.vector as number[] : []
-      if (noteId && vector.length) found.set(noteId, vector)
-    }
-    const next = page.next_page_offset
-    offset = typeof next === 'string' || typeof next === 'number' ? next : undefined
-  } while (offset !== undefined)
-  return found
 }
 
 export async function graph(userId: string, minSimilarity?: number): Promise<GraphData> {
@@ -79,15 +59,15 @@ export async function graph(userId: string, minSimilarity?: number): Promise<Gra
   })
   const edges = new Map<string, GraphEdge>()
   if (nodes.length > 1) {
-    const vectors = await userVectors(userId)
+    const noteVectors = await vectors.all(userId)
     const pairKey = (a: string, b: string) => a < b ? `${a}|${b}` : `${b}|${a}`
-    // Similarity edges from the stored Qdrant points.
+    // Similarity edges from the stored note vectors.
     for (let i = 0; i < nodes.length; i++) {
-      const a = vectors.get(nodes[i].id)
+      const a = noteVectors.get(nodes[i].id)
       if (!a) continue
       const candidates: { other: GraphNode; score: number }[] = []
       for (let j = i + 1; j < nodes.length; j++) {
-        const b = vectors.get(nodes[j].id)
+        const b = noteVectors.get(nodes[j].id)
         if (!b) continue
         const score = cosine(a, b)
         if (score >= threshold) candidates.push({ other: nodes[j], score })

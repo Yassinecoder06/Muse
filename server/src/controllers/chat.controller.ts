@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express'
 import { z } from 'zod'
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 import { runAgentConversation } from '../services/agent.service.js'
 import { executeAgentTool, CONFIRMATION_REQUIRED_TOOLS } from '../services/agent-tools.service.js'
 import { consumeConfirmationToken } from '../services/agent-confirmation.service.js'
@@ -51,7 +51,7 @@ async function normalizeImages(
       if (!url || !url.startsWith('/api/images/')) {
         try {
           const buffer = Buffer.from(data, 'base64')
-          const { data: dbImg, error } = await supabase
+          const { data: dbImg, error } = await db
             .from('images')
             .insert({
               user_id: userId,
@@ -74,7 +74,7 @@ async function normalizeImages(
       if (url.startsWith('/api/images/')) {
         const id = url.replace('/api/images/', '').split('?')[0].split('/')[0]
         if (z.string().uuid().safeParse(id).success) {
-          const { data: dbImg } = await supabase
+          const { data: dbImg } = await db
             .from('images')
             .select('mime, data')
             .eq('id', id)
@@ -99,7 +99,7 @@ const createMemorySchema = z.object({
 
 export async function listSessions(req: Request, res: Response, next: NextFunction) {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('chat_sessions')
       .select('id, user_id, title, context_type, context_id, created_at, updated_at')
       .eq('user_id', req.userId!)
@@ -115,7 +115,7 @@ export async function listSessions(req: Request, res: Response, next: NextFuncti
 export async function createSession(req: Request, res: Response, next: NextFunction) {
   try {
     const body = createSessionSchema.parse(req.body || {})
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('chat_sessions')
       .insert({
         user_id: req.userId!,
@@ -136,7 +136,7 @@ export async function createSession(req: Request, res: Response, next: NextFunct
 export async function getSession(req: Request, res: Response, next: NextFunction) {
   try {
     const { id } = req.params
-    const { data: session, error: sessionErr } = await supabase
+    const { data: session, error: sessionErr } = await db
       .from('chat_sessions')
       .select('*')
       .eq('id', id)
@@ -148,7 +148,7 @@ export async function getSession(req: Request, res: Response, next: NextFunction
       return
     }
 
-    const { data: messages, error: messagesErr } = await supabase
+    const { data: messages, error: messagesErr } = await db
       .from('chat_messages')
       .select('id, role, content, tool_calls, tool_results, action_cards, created_at')
       .eq('session_id', id)
@@ -170,7 +170,7 @@ export async function updateSession(req: Request, res: Response, next: NextFunct
     const { id } = req.params
     const body = updateSessionSchema.parse(req.body)
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('chat_sessions')
       .update({
         title: body.title,
@@ -196,7 +196,7 @@ export async function updateSession(req: Request, res: Response, next: NextFunct
 export async function deleteSession(req: Request, res: Response, next: NextFunction) {
   try {
     const { id } = req.params
-    const { error } = await supabase
+    const { error } = await db
       .from('chat_sessions')
       .delete()
       .eq('id', id)
@@ -215,7 +215,7 @@ export async function sendMessage(req: Request, res: Response, next: NextFunctio
     const body = sendMessageSchema.parse(req.body)
 
     // Ensure session exists and belongs to user
-    const { data: session, error: sessionErr } = await supabase
+    const { data: session, error: sessionErr } = await db
       .from('chat_sessions')
       .select('id')
       .eq('id', sessionId)
@@ -265,7 +265,7 @@ export async function updateMessage(req: Request, res: Response, next: NextFunct
     const { id } = req.params
     const body = updateMessageSchema.parse(req.body)
 
-    const { data: existing, error: findErr } = await supabase
+    const { data: existing, error: findErr } = await db
       .from('chat_messages')
       .select('id, user_id, session_id, role')
       .eq('id', id)
@@ -277,7 +277,7 @@ export async function updateMessage(req: Request, res: Response, next: NextFunct
       return
     }
 
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('chat_messages')
       .update({
         content: body.content
@@ -297,7 +297,7 @@ export async function updateMessage(req: Request, res: Response, next: NextFunct
 export async function deleteMessage(req: Request, res: Response, next: NextFunction) {
   try {
     const { id } = req.params
-    const { error } = await supabase
+    const { error } = await db
       .from('chat_messages')
       .delete()
       .eq('id', id)
@@ -312,7 +312,7 @@ export async function deleteMessage(req: Request, res: Response, next: NextFunct
 
 export async function listMemories(req: Request, res: Response, next: NextFunction) {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('user_memories')
       .select('*')
       .eq('user_id', req.userId!)
@@ -328,7 +328,7 @@ export async function listMemories(req: Request, res: Response, next: NextFuncti
 export async function createMemory(req: Request, res: Response, next: NextFunction) {
   try {
     const body = createMemorySchema.parse(req.body)
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('user_memories')
       .insert({
         user_id: req.userId!,
@@ -348,7 +348,7 @@ export async function createMemory(req: Request, res: Response, next: NextFuncti
 export async function deleteMemory(req: Request, res: Response, next: NextFunction) {
   try {
     const { id } = req.params
-    const { error } = await supabase
+    const { error } = await db
       .from('user_memories')
       .delete()
       .eq('id', id)

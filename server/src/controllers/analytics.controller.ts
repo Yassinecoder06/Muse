@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express'
 import { z } from 'zod'
-import { supabase } from '../supabase/client.js'
+import { db } from '../db.js'
 
 // Raw activity the browser can't derive from notes and tasks on its own: when
 // you talked to Bip, and which AI models did the work. Rows are returned
@@ -28,9 +28,9 @@ export async function activity(req: Request, res: Response, next: NextFunction) 
     const userId = req.userId!
 
     const [chats, usage] = await Promise.all([
-      pages<{ created_at: string }>((from, to) => supabase.from('chat_messages').select('created_at')
+      pages<{ created_at: string }>((from, to) => db.from('chat_messages').select('created_at')
         .eq('user_id', userId).eq('role', 'user').gte('created_at', since).order('created_at').range(from, to)),
-      pages<{ created_at: string; provider: string; model: string; task_type: string; total_tokens: number }>((from, to) => supabase.from('ai_usage_logs')
+      pages<{ created_at: string; provider: string; model: string; task_type: string; total_tokens: number }>((from, to) => db.from('ai_usage_logs')
         .select('created_at,provider,model,task_type,total_tokens')
         .eq('user_id', userId).gte('created_at', since).order('created_at').range(from, to))
     ])

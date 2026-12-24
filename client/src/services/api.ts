@@ -299,8 +299,6 @@ export const api = {
   askNote: (noteId: string, question: string, history?: { role: 'user' | 'assistant'; text: string }[]) => request<AiJob>('/chat/note', { method: 'POST', body: JSON.stringify({ noteId, question, history, ...(chatModel() && { model: chatModel() }) }) }),
   askNotes: (question: string, history?: { role: 'user' | 'assistant'; text: string }[]) => request<AiJob>('/chat/search', { method: 'POST', body: JSON.stringify({ question, history, ...(chatModel() && { model: chatModel() }) }) }),
   getSettings: () => request<SettingsResponse>('/settings'),
-  saveApiKey: (apiKey: string, provider?: 'gemini' | 'ollama') => request<SettingsResponse>('/settings', { method: 'PUT', body: JSON.stringify({ apiKey, provider }) }),
-  deleteApiKey: (provider?: 'gemini' | 'ollama') => request<SettingsResponse>(`/settings${provider ? `?provider=${provider}` : ''}`, { method: 'DELETE' }),
   getAiUsage: (opts?: { model?: string; provider?: 'gemini' | 'ollama' }) => {
     const params = new URLSearchParams()
     if (opts?.model) params.set('model', opts.model)

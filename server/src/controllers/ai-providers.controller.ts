@@ -27,7 +27,6 @@ function catalog(providers: Provider[]) {
 }
 
 async function state(userId: string) {
-  await providerRepository.importLegacy(userId)
   const [providers, preferences] = await Promise.all([providerRepository.list(userId), providerRepository.preferences(userId)])
   return {
     providers: providers.map(publicProvider),

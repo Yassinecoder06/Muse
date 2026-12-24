@@ -97,7 +97,7 @@ router.patch('/ai/providers/:id', providers.updateProvider).delete('/ai/provider
 router.put('/ai/preferences', providers.savePreferences)
 router.post('/ai/test', providers.testModel)
 router.get('/ai/reindex', providers.reindexStatus)
-router.get('/settings', settings.getSettings).put('/settings', settings.saveApiKey).delete('/settings', settings.deleteApiKey)
+router.get('/settings', settings.getSettings)
 
 // Chat Sessions & Bip Agent
 router.get('/chat/sessions', chat.listSessions)
