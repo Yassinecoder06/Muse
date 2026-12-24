@@ -10,7 +10,7 @@ All public traffic directed to `https://muse-mcp.example.com` is routed to the d
 
 ## Services
 
-Defined in `docker-compose.yml` and `docker-compose.user2.yml`:
+Defined in `docker-compose.yml`:
 
 - **Named Tunnel** (`profiles: ["named-tunnel"]`):
   - Image: `cloudflare/cloudflared:2026.11.0`

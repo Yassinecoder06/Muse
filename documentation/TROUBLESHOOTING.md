@@ -21,11 +21,6 @@ curl -sI http://localhost:8080/ | head -n 1
 is the Docker Nginx gateway used by deployment. Do not expect an edit made in
 Vite to appear at `:8080` until the gateway is rebuilt.
 
-## Muse does not start: "your data is still in the old Supabase database"
-
-You updated from Muse 1.1 or older. Nothing is lost: run
-`./scripts/move_from_supabase.sh` once (README → Updating from Muse 1.1 or older).
-
 ## Passkey setup, sign-in, or new-device unlock fails
 
 ### “The relying party ID is invalid” or browser refuses to create a passkey

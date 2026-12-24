@@ -215,27 +215,6 @@ To apply migrations without restarting anything else:
 docker compose run --rm migrate
 ```
 
-### Updating from Muse 1.1 or older
-
-Muse used to run on Supabase's Postgres with Qdrant next to it. It now needs
-only plain Postgres. Move your data once:
-
-```bash
-git pull
-./scripts/move_from_supabase.sh
-```
-
-The script builds the new version, makes a backup in `~/muse-backups`, copies
-everything, compares every row, moves the AI keys, rebuilds the search index and
-starts Muse. Your old database is only read, and its volume stays, so you can go
-back with `git checkout android-v1.1.0 && docker compose up -d`. If you run
-`docker compose up` without it, Muse refuses to start and tells you to run it.
-
-When you are sure all is well, free the space:
-`docker volume rm muse_qdrant-data` and, after `docker compose rm -sf migrate`,
-`docker volume rm muse_postgres-data`. After the move, `docker/pgsodium_root.key`
-is only needed to open the old database.
-
 ### Images
 
 Images live **inside Postgres** (base64 text in `images.data`) — there is no

@@ -12,5 +12,4 @@ downloads/
 /music*/
 # Local helper scripts (build/install on phone, diagnostics, tests)
 scripts/*
-!scripts/move_from_supabase.sh
 !scripts/test_mcp*.sh

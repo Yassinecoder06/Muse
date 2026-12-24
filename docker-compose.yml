@@ -29,7 +29,6 @@ services:
     volumes:
       - ./database:/migrations:ro
       - ./docker/migrate/migrate.sh:/migrate.sh:ro
-      - postgres-data:/old-database:ro # Muse 1.1 and older; see scripts/move_from_supabase.sh
     entrypoint: ["sh", "/migrate.sh"]
   nginx:
     build:
@@ -89,4 +88,3 @@ services:
       - "127.0.0.1:2000:2000"
 volumes:
   db-data:
-  postgres-data: # Muse 1.1 and older, kept after the move as a way back

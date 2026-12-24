@@ -198,7 +198,6 @@ and applies a returned patch only after user acceptance for specialized notes.
 | --- | --- | --- |
 | PostgreSQL | `muse_db-data` | Everything: notes, tasks, events, chats, images, jobs, keys, search vectors |
 | App migrations | `database/NNN_*.sql` | Applied by the one-shot `migrate` service on every `docker compose up` |
-| Old database | `muse_postgres-data` | Muse 1.1 and older; only read by `scripts/move_from_supabase.sh` |
 
 ## Encryption at rest
 

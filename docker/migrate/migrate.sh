@@ -11,13 +11,6 @@ psql_q() { psql -v ON_ERROR_STOP=1 -qAtX "$@"; }
 
 until psql_q -c 'select 1' >/dev/null 2>&1; do echo "migrate: waiting for database…"; sleep 2; done
 
-# Muse 1.1 and older kept its data in Supabase's Postgres. Never start with an
-# empty database next to it: that would look as if everything was lost.
-if [ -e /old-database/PG_VERSION ] && [ -z "${MOVING:-}" ] && [ -z "$(psql_q -c "select to_regclass('public.schema_migrations')")" ]; then
-  echo "migrate: your data is still in the old Supabase database. Nothing is lost. Move it once with: ./scripts/move_from_supabase.sh" >&2
-  exit 1
-fi
-
 psql_q -c "create table if not exists public.schema_migrations (name text primary key, applied_at timestamptz not null default now())"
 
 applied=0
