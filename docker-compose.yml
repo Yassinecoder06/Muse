@@ -38,6 +38,8 @@ services:
       args:
         VITE_API_URL: /api
     restart: unless-stopped
+    depends_on:
+      server: { condition: service_started } # nginx stops if it cannot find it
     # MUSE_BIND_ADDRESS=0.0.0.0 exposes the web console to the LAN/Tailscale.
     ports: ["${MUSE_BIND_ADDRESS:-127.0.0.1}:8080:80"]
     volumes:
@@ -63,7 +65,6 @@ services:
       HOST_GATEWAY: host.docker.internal
     depends_on:
       migrate: { condition: service_completed_successfully }
-      nginx: { condition: service_started }
     extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3002/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))\""]
