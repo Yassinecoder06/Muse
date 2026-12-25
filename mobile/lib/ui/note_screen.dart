@@ -7,6 +7,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../data/alarms.dart';
 import '../data/models.dart';
 import '../data/store.dart';
+import 'bird.dart';
+import 'entry_tile.dart';
 import 'theme.dart';
 
 /// Notes written by ChatGPT or Claude can be Markdown; shown and saved as HTML,
@@ -52,8 +54,9 @@ class _NoteScreenState extends State<NoteScreen> with WidgetsBindingObserver {
       ..setBackgroundColor(Colors.transparent)
       ..setNavigationDelegate(NavigationDelegate(onNavigationRequest: (r) => r.url.startsWith('about:') || r.url.startsWith('data:') ? NavigationDecision.navigate : NavigationDecision.prevent))
       ..addJavaScriptChannel('Muse', onMessageReceived: (m) => _heard(jsonDecode(m.message) as Map<String, dynamic>));
-    rootBundle.loadString('assets/editor.html').then((page) {
+    Future.wait([rootBundle.loadString('assets/editor.html'), for (final w in [400, 700]) rootBundle.load('assets/fonts/MuseGrotesk-$w.ttf').then((f) => base64Encode(f.buffer.asUint8List(f.offsetInBytes, f.lengthInBytes)))]).then((files) {
       if (!mounted) return;
+      var page = files[0].replaceAll('__REGULAR__', files[1]).replaceAll('__BOLD__', files[2]);
       if (Theme.of(context).brightness == Brightness.dark) page = page.replaceFirst('<html>', '<html class="dark">'); // never opens white
       _web.loadHtmlString(page.replaceAll('__NONCE__', base64Url.encode(List.generate(18, (_) => Random.secure().nextInt(256)))));
     });
@@ -95,12 +98,17 @@ class _NoteScreenState extends State<NoteScreen> with WidgetsBindingObserver {
     }
   }
 
+  static String _edited(DateTime at) {
+    final day = dayName(at);
+    return 'Edited ${const ['Today', 'Yesterday'].contains(day) ? day.toLowerCase() : 'on $day'} at ${clock.format(at)}';
+  }
+
   Future<void> _show({bool fresh = false}) async {
     final note = _note;
     if (note == null) return;
     final ready = prepareContent(note.content);
     final untitled = note.title.isEmpty || note.title.toLowerCase() == 'untitled note' || note.title == 'untitled';
-    final shown = await _web.runJavaScriptReturningResult('load(${jsonEncode({'title': untitled ? ready.title ?? '' : note.title, 'html': ready.html, 'editable': !note.readOnly, 'fresh': fresh})})');
+    final shown = await _web.runJavaScriptReturningResult('load(${jsonEncode({'title': untitled ? ready.title ?? '' : note.title, 'html': ready.html, 'editable': !note.readOnly, 'fresh': fresh, 'edited': _edited(note.updated)})})');
     if (shown == true || shown == 'true') {
       _base = note.content;
       _title = note.title;
@@ -163,15 +171,18 @@ class _NoteScreenState extends State<NoteScreen> with WidgetsBindingObserver {
         if (!done) _leave();
       },
       child: Scaffold(
-        appBar: AppBar(actions: [
-          if (note != null) ...[
-            if (note.readOnly) Padding(padding: const EdgeInsets.only(right: 8), child: Text('Edit this one on the web', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))),
-            IconButton(tooltip: note.favorite ? 'Remove from favourites' : 'Add to favourites', icon: Icon(note.favorite ? Icons.star : Icons.star_border, color: note.favorite ? const Color(0xFFE0A100) : null), onPressed: () => widget.store.saveNote(note.id, {'favorite': !note.favorite})),
-            IconButton(tooltip: 'Move to trash', icon: const Icon(Icons.delete_outline), onPressed: _trash),
+        appBar: AppBar(
+          leadingWidth: 96, leading: Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(left: 10), child: Tooltip(message: 'Back to notes', child: TextButton(onPressed: _leave, child: const Text('Notes', maxLines: 1))))),
+          actions: [
+            if (note != null) ...[
+              if (note.readOnly) Flexible(child: Text('Edit this one on the web', style: TextStyle(fontSize: 15, color: Theme.of(context).colorScheme.onSurfaceVariant))),
+              IconButton(tooltip: note.favorite ? 'Remove from favourites' : 'Add to favourites', color: Theme.of(context).colorScheme.primary, icon: Icon(note.favorite ? Icons.star_rounded : Icons.star_border_rounded), onPressed: () => widget.store.saveNote(note.id, {'favorite': !note.favorite})),
+              Tooltip(message: 'Move to trash', child: TextButton(onPressed: _trash, child: const Text('Delete'))),
+            ],
+            const SizedBox(width: 10),
           ],
-          const SizedBox(width: 4),
-        ]),
-        body: note == null && !_leaving ? const EmptyState(Icons.delete_outline, 'This note is gone', 'It was deleted somewhere else.') : SafeArea(top: false, child: WebViewWidget(controller: _web)),
+        ),
+        body: note == null && !_leaving ? const EmptyState(BirdPose.perch, 'This note is gone', 'It was deleted somewhere else.') : SafeArea(top: false, child: WebViewWidget(controller: _web)),
       ),
     );
   }

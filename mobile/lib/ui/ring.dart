@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../data/alarms.dart';
 import '../data/background.dart';
 import '../data/models.dart';
 import '../data/store.dart';
+import 'bird.dart';
 import 'entry_tile.dart';
 import 'theme.dart';
 
@@ -43,41 +45,53 @@ class _RingScreenState extends State<RingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final a = widget.alarm, type = a.type ?? EntryType.alarm, buttons = alarmButtons(a.type ?? (a.kind == 'test' ? EntryType.alarm : null), ring: true);
+    final a = widget.alarm, buttons = alarmButtons(a.type ?? (a.kind == 'test' ? EntryType.alarm : null), ring: true);
     const white = Colors.white;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (done, _) {
         if (!done) _do('stop'); // Back silences it and finishes nothing
       },
-      child: Scaffold(
-        backgroundColor: const Color(0xFF1B1430),
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(28, 32, 28, 24),
-            child: Column(children: [
-              Text(clock.format(DateTime.now()), textScaler: TextScaler.noScaling, style: const TextStyle(fontSize: 84, height: 1, fontWeight: FontWeight.w300, color: white)),
-              Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(type.icon, size: 56, color: const Color(0xFFFF9D66)),
-                      const SizedBox(height: 20),
-                      Text(a.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 30, height: 1.2, fontWeight: FontWeight.w700, color: white)),
-                      const SizedBox(height: 10),
-                      Text(a.line, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, color: Color(0xFFCFC6E8))),
-                    ]),
+      child: AnnotatedRegion(
+        value: bars(Brightness.dark),
+        child: Scaffold(
+          backgroundColor: museRuby,
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: LayoutBuilder(builder: (context, box) {
+                  // The bird takes what the words leave.
+                  final room = box.maxHeight - 100 - 130 * MediaQuery.textScalerOf(context).scale(10) / 10, w = min(330.0, min(box.maxWidth, room * birdBox.width / birdBox.height));
+                  return SingleChildScrollView(
+                    reverse: true,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        if (w >= 60) Center(child: Bird(BirdPose.ring, width: w, restless: true)) else const SizedBox(),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(clock.format(DateTime.now()), textScaler: TextScaler.noScaling, style: const TextStyle(fontSize: 92, height: 1, letterSpacing: -4.5, fontWeight: FontWeight.w700, color: white)),
+                            Text(a.title, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 27, height: 1.15, letterSpacing: -.3, fontWeight: FontWeight.w700, color: white)),
+                            const SizedBox(height: 6),
+                            Text(a.line, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, color: Color(0xFFFFE1E9))),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                  );
+                })),
+                const SizedBox(height: 10),
+                for (final (i, (id, label)) in buttons.indexed)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: i == 0
+                        ? FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(66), shape: leafShape(33, tight: 10), backgroundColor: white, foregroundColor: const Color(0xFFA50A38)), onPressed: () => _do(id), child: Text(label, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700)))
+                        : OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(60), shape: leafShape(30, tight: 10), foregroundColor: white, side: const BorderSide(color: white, width: 2)), onPressed: () => _do(id), child: Text(label, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
                   ),
-                ),
-              ),
-              for (final (i, (id, label)) in buttons.indexed)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: i == 0
-                      ? FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(68), backgroundColor: const Color(0xFFFF9D66), foregroundColor: Colors.black), onPressed: () => _do(id), child: Text(label, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)))
-                      : OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(60), foregroundColor: white, side: const BorderSide(color: Color(0xFF7A6BA8))), onPressed: () => _do(id), child: Text(label, style: const TextStyle(fontSize: 18))),
-                ),
-            ]),
+              ]),
+            ),
           ),
         ),
       ),

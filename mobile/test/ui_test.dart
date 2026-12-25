@@ -14,6 +14,8 @@ import 'package:muse_mobile/ui/note_screen.dart';
 import 'package:muse_mobile/ui/notes.dart';
 import 'package:muse_mobile/ui/ring.dart';
 import 'package:muse_mobile/ui/theme.dart';
+import 'package:muse_mobile/ui/today.dart';
+import 'package:muse_mobile/ui/bird.dart';
 import 'fake_muse.dart';
 
 void main() {
@@ -47,6 +49,38 @@ void main() {
     Entry task(String t, String? date, [bool done = false]) => Entry('task', {'id': newId(), 'text': t, 'due_date': date, 'completed': done});
     final l = todayLists([task('late', dateKey(day(-2))), task('old done', dateKey(day(-2)), true), task('now', dateKey(day(0))), task('week', dateKey(day(7))), task('far', dateKey(day(8))), task('some day', null), event('past', day(-1))], now);
     expect([l.late, l.today, l.next, l.undated].map((x) => x.map((e) => e.title).join()), ['late', 'now', 'week', 'some day']);
+  });
+
+  test('the green says what the day holds, and the bird shows it', () {
+    final noon = DateTime(2026, 12, 24, 12);
+    Entry task(String t, String? date, {bool done = false, String? time}) => Entry('task', {'id': t, 'text': t, 'due_date': date, 'due_time': time, 'completed': done});
+    Entry at(String t, int d, int h, {int? to, String? where}) => Entry('event', {'id': t, 'title': t, 'start_time': isoUtc(DateTime(2026, 12, d, h)), 'end_time': to == null ? null : isoUtc(DateTime(2026, 12, d, to)), 'location': where});
+    DaySky sky(List<Entry> l) => skyFor(todayLists(l, noon), noon);
+    final milk = task('milk', '2026-12-24'), tomorrow = at('course', 25, 9);
+    final next = sky([at('past', 24, 9), at('later', 24, 18), at('meeting', 24, 14, where: 'Room 4'), milk]);
+    expect((next.pose, next.title, next.line, next.whole), (BirdPose.hover, 'meeting', 'Room 4, in 2 h', false));
+    expect(sky([at('lunch', 24, 11, to: 13), milk]).line, 'Until 13:00');
+    expect((sky([milk, task('old', '2026-12-20')]).pose, sky([milk]).line), (BirdPose.perch, 'One thing left to do'));
+    final end = sky([at('past', 24, 9), tomorrow]);
+    expect((end.pose, end.title, end.line, end.whole), (BirdPose.sleep, 'Nothing left today', 'Tomorrow starts at 09:00 with course.', true));
+    expect(sky([task('milk', '2026-12-24', done: true)]).pose, BirdPose.sleep);
+    expect((sky([]).pose, sky([]).title), (BirdPose.perch, 'Nothing planned today'));
+    expect(sky([at('trip', 27, 9)]).line, 'Next is trip on Sunday.');
+  });
+
+  testWidgets('a tapped bird moves, and rests again', (t) async {
+    for (final pose in BirdPose.values) {
+      await t.pumpWidget(MaterialApp(key: ValueKey(pose), home: Center(child: Bird(pose, width: 200))));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(Bird));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(t.binding.hasScheduledFrame, true, reason: '$pose');
+      await t.pumpAndSettle();
+      await t.pumpWidget(MaterialApp(key: ValueKey('still $pose'), home: MediaQuery(data: const MediaQueryData(disableAnimations: true), child: Center(child: Bird(pose, width: 200)))));
+      await t.tap(find.byType(Bird));
+      await t.pump();
+      expect(t.binding.hasScheduledFrame, false, reason: 'motion is off');
+    }
   });
 
   test('notes: search, previews and Markdown', () {
@@ -86,12 +120,12 @@ void main() {
       final (store, _) = await open(t, size: size, text: text);
       expect(find.text('Buy milk'), findsOneWidget);
       for (final tab in ['Calendar', 'Notes', 'Alarms']) {
-        await t.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)));
+        await t.tap(find.byKey(ValueKey('tab-$tab')));
         await t.pumpAndSettle();
         expect(t.takeException(), null, reason: tab);
       }
       for (final type in ['alarm', 'task', 'event']) {
-        await t.tap(find.byType(FloatingActionButton));
+        await t.tap(find.byKey(const ValueKey('add')));
         await t.pumpAndSettle();
         await t.ensureVisible(find.byKey(ValueKey('add-$type')));
         await t.tap(find.byKey(ValueKey('add-$type')));
@@ -138,7 +172,7 @@ void main() {
     await t.pump(themeFade ~/ 2);
     final half = now();
     expect([museLight.colorScheme.surface, museDark.colorScheme.surface], isNot(contains(half.colorScheme.surface)));
-    expect([TypeColors.light.of[EntryType.task], TypeColors.dark.of[EntryType.task]], isNot(contains(half.extension<TypeColors>()!.of[EntryType.task])));
+    expect([Sky.light.color, Sky.dark.color], isNot(contains(half.extension<Sky>()!.color)));
     await t.pumpAndSettle();
     expect(now().colorScheme.surface, museDark.colorScheme.surface);
     expect(await t.runAsync(() => store.db.get('theme')), 'dark');
@@ -152,14 +186,14 @@ void main() {
 
   testWidgets('add an alarm for a calendar day', (t) async {
     final (store, _) = await open(t);
-    await t.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Calendar')));
+    await t.tap(find.byKey(const ValueKey('tab-Calendar')));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Next month'));
     await t.pumpAndSettle();
     final target = DateTime(now.year, now.month + 1, 15);
     await t.tap(find.byKey(ValueKey('day-${dateKey(target)}')));
     await t.pumpAndSettle();
-    await t.tap(find.byType(FloatingActionButton));
+    await t.tap(find.byKey(const ValueKey('add')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('add-alarm')));
     await t.pumpAndSettle();
@@ -186,7 +220,7 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    await tap(find.byType(FloatingActionButton));
+    await tap(find.byKey(const ValueKey('add')));
     await tap(find.byKey(const ValueKey('add-alarm')));
     await t.enterText(find.byType(TextField), 'Pills');
     await tap(find.text('Tomorrow'));
@@ -202,18 +236,18 @@ void main() {
     await t.pumpAndSettle();
     expect(dayOf(store.entries.firstWhere((e) => e.title == 'Pills').when!), other);
 
-    await tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Alarms')));
-    expect(find.text('Pills'), findsOneWidget); // not one row for each time
-    await tap(find.text('Pills'));
+    await tap(find.byKey(const ValueKey('tab-Alarms')));
+    expect(find.textContaining('Pills, every'), findsOneWidget); // not one row for each time
+    await tap(find.textContaining('Pills, every'));
     await t.enterText(find.byType(TextField), 'Vitamins');
     await tap(find.text('Set alarm'));
     final renamed = store.entries.firstWhere((e) => e.title == 'Vitamins');
     expect((dayOf(renamed.when!), '${renamed.repeat}'), (other, '${made.repeat}'));
 
-    await tap(find.text('Vitamins'));
+    await tap(find.textContaining('Vitamins, every'));
     await tap(find.byTooltip('Delete'));
     expect(find.textContaining('every time it repeats'), findsOneWidget);
-    await tap(find.text('Delete'));
+    await tap(find.widgetWithText(FilledButton, 'Delete'));
     expect(store.entries.any((e) => e.title == 'Vitamins'), false);
     expect(t.takeException(), null);
     expect(muse.data['tasks']!.length, 1);
