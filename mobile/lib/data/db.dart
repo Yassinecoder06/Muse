@@ -36,7 +36,9 @@ class Db {
 
   static Future<Db> open([DatabaseFactory? factory, String? path]) async {
     final f = factory ?? databaseFactory;
-    return Db(await f.openDatabase(path ?? p.join(await f.getDatabasesPath(), 'muse.db'),
+    final file = path ?? p.join(await f.getDatabasesPath(), 'muse.db');
+    // On the first start the background may be creating the same file.
+    return Db(await _write(() => f.openDatabase(file,
         options: OpenDatabaseOptions(
             version: 1,
             // The background runs in its own isolate. Sharing one connection
@@ -50,7 +52,7 @@ class Db {
               await db.execute('CREATE TABLE items (kind TEXT, id TEXT, json TEXT NOT NULL, PRIMARY KEY (kind, id))');
               await db.execute('CREATE TABLE outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, method TEXT, path TEXT, body TEXT, kind TEXT, id TEXT)');
               await db.execute('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)');
-            })));
+            }))));
   }
 
   Future<List<Map<String, dynamic>>> items(String kind) async =>

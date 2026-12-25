@@ -1,9 +1,11 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Routes, Route, useNavigate, useParams } from 'react-router-dom'
+import { Routes, Route, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { api } from './services/api'
 import { chatModel, setChatModel } from './services/settings'
+import { BirdFigure } from './components/RobotCompanion/BirdFigure'
+import { fadeTheme } from './services/theme'
 import type { Note, NoteInput, SpecializedCategory } from './types'
 import { Dashboard } from './pages/Dashboard'
 import { Editor } from './components/Editor'
@@ -27,6 +29,7 @@ const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then(m =
 
 function MuseApp() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const queryClient = useQueryClient()
   const [scope, setScope] = useState('all')
   const [query, setQuery] = useState('')
@@ -59,7 +62,9 @@ function MuseApp() {
   const archiveQuery = useQuery({ queryKey: ['notes', 'archive'], queryFn: () => api.listNotes('archive') })
   const trashQuery = useQuery({ queryKey: ['notes', 'trash'], queryFn: () => api.listNotes('trash') })
 
+  const creating = useRef(false)
   const create = useMutation({
+    onSettled: () => { creating.current = false },
     mutationFn: (input?: NoteInput | void) =>
       api.createNote({
         title: input?.title || '',
@@ -137,7 +142,8 @@ function MuseApp() {
     onError: () => setToast('Could not update favorite status.')
   })
 
-  useEffect(() => {
+  // Layout effect: the page must have its new colours when the fade takes its picture.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
     localStorage.setItem('muse-theme', dark ? 'dark' : 'light')
   }, [dark])
@@ -187,9 +193,9 @@ function MuseApp() {
     return (
       <div className="local-welcome-overlay">
         <div className="local-welcome-card">
-          <div className="local-welcome-badge">✦ LOCAL WORKSPACE</div>
+          <div className="local-welcome-bird"><BirdFigure size={132} wanders/></div>
           <h1>Welcome to Muse</h1>
-          <p>Your notes, calendar, tasks, and memory are stored directly on your machine. No cloud login or passwords required.</p>
+          <p>Your notes, calendar and tasks are kept on your own server.</p>
           <form onSubmit={e => {
             e.preventDefault()
             const chosen = nameInput.trim() || 'Explorer'
@@ -197,7 +203,7 @@ function MuseApp() {
             setUserName(chosen)
             setNamePrompt(false)
           }}>
-            <label htmlFor="user-name-input">What's your name?</label>
+            <label htmlFor="user-name-input">What should Bip call you?</label>
             <input
               id="user-name-input"
               type="text"
@@ -206,7 +212,7 @@ function MuseApp() {
               value={nameInput}
               onChange={e => setNameInput(e.target.value)}
             />
-            <button type="submit">Open Workspace →</button>
+            <button type="submit">Open my notes</button>
           </form>
         </div>
       </div>
@@ -228,11 +234,15 @@ function MuseApp() {
     setScope={setScope}
     query={query}
     setQuery={setQuery}
-    create={input => create.mutate(input)}
+    create={input => {
+      if (creating.current) return // a double click makes one note
+      creating.current = true
+      create.mutate(input)
+    }}
     open={note => navigate(`/note/${note.id}`)}
     toggleFavorite={(id, current) => toggleFavorite.mutate({ id, favorite: !current })}
     dark={dark}
-    toggleTheme={() => setDark(!dark)}
+    toggleTheme={() => fadeTheme(() => setDark(value => !value))}
     ask={() => navigate('/assistant')}
     research={() => setResearch(true)}
     specialized={() => setSpecialized(true)}
@@ -267,7 +277,7 @@ function MuseApp() {
           userName={userName}
           setUserName={setUserName}
           dark={dark}
-          setDark={setDark}
+          setDark={value => fadeTheme(() => setDark(value))}
           showBip={showBip}
           setShowBip={setShowBip}
           onChangeName={() => { localStorage.removeItem('muse-user-name'); setNamePrompt(true); navigate('/') }}
@@ -275,7 +285,7 @@ function MuseApp() {
         <Route path="*" element={dashboard}/>
       </Routes></Suspense>
     )}
-    <CommandPalette open={command} close={() => setCommand(false)} create={() => create.mutate()} ask={() => navigate('/assistant')} theme={() => setDark(!dark)}/>
+    <CommandPalette open={command} close={() => setCommand(false)} create={() => create.mutate()} ask={() => navigate('/assistant')} theme={() => fadeTheme(() => setDark(value => !value))}/>
     {ask && <ChatPanel mode="search" onClose={() => setAsk(false)} onCreateNote={input => create.mutate(input)}/>}
     {research && <ResearchPanel onClose={() => setResearch(false)} onDone={id => { setResearch(false); if (id) { queryClient.invalidateQueries({ queryKey: ['notes'] }); navigate(`/note/${id}`) } }}/>}
     <Toast message={toastState?.message || ''} action={toastState?.action} onClose={() => setToastState(null)}/>
@@ -298,7 +308,7 @@ function MuseApp() {
       </div>
     )}
     <BipAlarmCenter/>
-    {showBip && (
+    {showBip && pathname !== '/assistant' && (
       <RobotCompanion
         onCreateNote={input => create.mutate(input)}
         onNavigate={path => navigate(path)}

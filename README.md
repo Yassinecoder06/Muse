@@ -39,7 +39,7 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
 - **Safe by design**: deletions that can't be undone (empty trash, delete forever, delete tasks/events/memories) are only *proposed*; you confirm them on a card. Text from notes, documents and web pages is treated as data, never as instructions.
 - **Remembers you**: long-term memories of your preferences and goals, and persistent conversations you can rename, search, edit and resend.
 - **Understands your time**: "tomorrow at 8pm" resolves in your own timezone.
-- **A real companion**: a draggable animated robot with moods and synthesized sound effects.
+- **A real companion**: Bip, a hummingbird you can carry around, with moods and its own calls.
 
 ### Tasks, calendar & reminders
 - **Tasks** with due dates, times, priorities and links to notes; **calendar** with month view and natural-language quick add ("Gym tomorrow at 20h").

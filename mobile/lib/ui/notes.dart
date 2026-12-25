@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../data/models.dart';
 import '../data/store.dart';
-import 'entry_tile.dart';
+import 'bird.dart';
 import 'note_screen.dart';
 import 'theme.dart';
 
@@ -24,8 +24,9 @@ List<Note> findNotes(List<Note> notes, String query, {bool favorites = false, St
 }
 
 class NotesPage extends StatefulWidget {
-  const NotesPage(this.store, {super.key});
+  const NotesPage(this.store, {super.key, required this.settings});
   final Store store;
+  final Widget settings;
   @override
   State<NotesPage> createState() => _NotesPageState();
 }
@@ -41,55 +42,68 @@ class _NotesPageState extends State<NotesPage> {
     super.dispose();
   }
 
+  Widget _filter(String label, bool chosen, VoidCallback onTap) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(selected: chosen, child: TextButton(style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10), minimumSize: const Size(0, 44), foregroundColor: chosen ? scheme.primary : scheme.onSurfaceVariant, textStyle: TextStyle(fontFamily: 'Muse', fontSize: 16, fontWeight: chosen ? FontWeight.w700 : FontWeight.w400)), onPressed: () => setState(onTap), child: Text(label)));
+  }
+
+  /// "Today", "This week", then by month.
+  static String _group(DateTime at, DateTime now) {
+    final days = DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(at.year, at.month, at.day)).inDays;
+    return days <= 0 ? 'Today' : days < 7 ? 'This week' : at.year == now.year && at.month == now.month ? 'This month' : DateFormat(at.year == now.year ? 'MMMM' : 'MMMM y').format(at);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final all = widget.store.notes, scheme = Theme.of(context).colorScheme;
+    final all = widget.store.notes, scheme = Theme.of(context).colorScheme, now = DateTime.now();
     final tags = {for (final n in all) ...n.tags}.toList()..sort();
     if (_tag != null && !tags.contains(_tag)) _tag = null;
     final found = findNotes(all, _search.text, favorites: _favorites, tag: _tag), filtered = _search.text.isNotEmpty || _favorites || _tag != null;
     return ListView.builder(
-      physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 4, 16, 96), itemCount: found.isEmpty ? 2 : found.length + 1,
+      physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(bottom: 28), itemCount: found.isEmpty ? 2 : found.length + 1,
       itemBuilder: (context, i) {
         if (i == 0) {
-          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            TextField(
-              controller: _search, onChanged: (_) => setState(() {}), textInputAction: TextInputAction.search,
-              decoration: InputDecoration(hintText: 'Search notes', prefixIcon: const Icon(Icons.search), contentPadding: EdgeInsets.zero, suffixIcon: _search.text.isEmpty ? null : IconButton(tooltip: 'Clear search', icon: const Icon(Icons.close), onPressed: () => setState(_search.clear))),
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            PageHead(const Text('Notes'), actions: [widget.settings]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
+              child: TextField(
+                controller: _search, onChanged: (_) => setState(() {}), textInputAction: TextInputAction.search,
+                decoration: InputDecoration(hintText: all.isEmpty ? 'Search notes' : 'Search ${all.length} note${all.length == 1 ? '' : 's'}', suffixIcon: _search.text.isEmpty ? null : IconButton(tooltip: 'Clear search', icon: const Icon(Icons.close), onPressed: () => setState(_search.clear))),
+              ),
             ),
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(spacing: 8, children: [
-                  ChoiceChip(label: const Text('All'), selected: !_favorites && _tag == null, onSelected: (_) => setState(() { _favorites = false; _tag = null; })),
-                  FilterChip(avatar: const Icon(Icons.star, size: 18), showCheckmark: false, label: const Text('Favourites'), selected: _favorites, onSelected: (v) => setState(() => _favorites = v)),
-                  for (final t in tags) ChoiceChip(label: Text(t), selected: _tag == t, onSelected: (v) => setState(() => _tag = v ? t : null)),
-                ])),
-            const SizedBox(height: 12),
+            if (_favorites || tags.isNotEmpty || all.any((n) => n.favorite))
+              SingleChildScrollView(
+                  scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  child: Row(children: [
+                    _filter('All', !_favorites && _tag == null, () { _favorites = false; _tag = null; }),
+                    _filter('Favourites', _favorites, () => _favorites = !_favorites),
+                    for (final t in tags) _filter(t, _tag == t, () => _tag = _tag == t ? null : t),
+                  ])),
           ]);
         }
-        if (found.isEmpty) return filtered ? const EmptyState(Icons.search_off, 'No notes found', 'Try other words, or choose All.') : const EmptyState(Icons.sticky_note_2_outlined, 'No notes yet', 'Tap + and choose Note to write one.');
-        final n = found[i - 1], text = n.plain, untitled = n.title.isEmpty;
-        final preview = text.replaceAll('\n', ' ');
+        if (found.isEmpty) return Padding(padding: const EdgeInsets.only(top: 16), child: filtered ? const EmptyState(BirdPose.perch, 'No notes found', 'Try other words, or choose All.') : const EmptyState(BirdPose.perch, 'No notes yet', 'Tap + and choose Note to write one.'));
+        final n = found[i - 1], group = _group(n.updated, now), first = i == 1 || _group(found[i - 2].updated, now) != group;
+        final preview = n.plain.replaceAll(RegExp('[☐☑] ?'), '').replaceAll('\n', ' '), untitled = n.title.isEmpty, big = i == 1 && !filtered; // the newest one is large
         return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (first) SectionTitle(group),
+            InkWell(
               onTap: () => openNote(context, widget.store, n.id),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: scheme.outlineVariant))),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    Expanded(child: Text(untitled ? 'Untitled note' : n.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: untitled ? scheme.onSurfaceVariant : null))),
-                    if (n.favorite) const Icon(Icons.star, size: 18, color: Color(0xFFE0A100), semanticLabel: 'Favourite'),
+                    Expanded(child: Text(untitled ? 'Untitled note' : n.title, maxLines: big ? 2 : 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: big ? 27 : 19, height: 1.2, letterSpacing: big ? -.5 : 0, fontWeight: FontWeight.w700, color: untitled ? scheme.onSurfaceVariant : null))),
+                    if (n.favorite) Icon(Icons.star_rounded, size: 20, color: scheme.primary, semanticLabel: 'Favourite'),
                   ]),
-                  if (preview.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35))),
-                  const SizedBox(height: 6),
-                  Text([dayOf(n.updated) == dayOf(DateTime.now()) ? DateFormat.Hm().format(n.updated) : dayName(n.updated), ...n.tags].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: EntryType.note.color(context))),
+                  if (preview.isNotEmpty) Padding(padding: EdgeInsets.only(top: big ? 5 : 2), child: Text(preview, maxLines: big ? 3 : 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, height: 1.3, color: big ? null : scheme.onSurfaceVariant))),
                 ]),
               ),
             ),
-          ),
+          ]),
         );
       },
     );

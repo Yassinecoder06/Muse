@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Calendar, CheckSquare, FileText, Lightbulb, Loader2, Maximize2, Mic, MicOff, Pencil, Plus, RotateCcw, Sparkles, Square, Trash2, Volume2, VolumeX, X, ImagePlus } from 'lucide-react'
-import { BipFigure, type BipMood } from './BipFigure'
+import { ArrowUp, Calendar, CheckSquare, FileText, Lightbulb, Loader2, Maximize2, Mic, MicOff, Pencil, Plus, RotateCcw, Square, Trash2, Volume2, VolumeX, X, ImagePlus } from 'lucide-react'
+import { BirdFigure, type BipMood } from './BirdFigure'
 import { FormattedMessage } from '../FormattedMessage'
 import { ActionCards } from '../ActionCards'
 import { api } from '../../services/api'
@@ -10,7 +10,6 @@ import { tts } from '../../services/tts.service'
 import { stt } from '../../services/stt.service'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ActionCard } from '../../types'
-import './bip.css'
 
 interface RobotCompanionProps {
   onCreateNote?: (input?: { title?: string; content?: string }) => void
@@ -28,29 +27,45 @@ interface Message {
 
 const DEFAULT_GREETING: Message = {
   role: 'assistant',
-  text: "Beep boop! 🤖 I'm Bip, your autonomous helper! I can create notes, manage tasks, schedule events, remember facts, or delete anything you don't need — just ask!"
+  text: "Hi, I'm Bip. I can write notes, manage your tasks and events, remember things for you, or delete what you don't need. What shall we do?"
 }
 
 const DIZZY_HINTS = [
-  'WoOoOaaah! Too dizzy! 😵💫',
-  'The room is spinning! @___@',
-  'Whoa! Easy on the shaking! 🌀',
-  'Beep... boop... my gyros are reeling! 💫'
+  'Whoa, too fast!',
+  'Everything is spinning',
+  'Mind the feathers!',
+  'Which way is up?'
 ]
 
-const BIP_WIDTH = 76
-const BIP_HEIGHT = 92
+const BIP_SIZE = 104
 const EDGE_PADDING = 16
 
 function clampPosition(x: number, y: number) {
   const winWidth = typeof window !== 'undefined' ? window.innerWidth : 1200
   const winHeight = typeof window !== 'undefined' ? window.innerHeight : 800
-  const maxX = Math.max(EDGE_PADDING, winWidth - BIP_WIDTH - EDGE_PADDING)
-  const maxY = Math.max(EDGE_PADDING, winHeight - BIP_HEIGHT - EDGE_PADDING)
+  const maxX = Math.max(EDGE_PADDING, winWidth - BIP_SIZE - EDGE_PADDING)
+  const maxY = Math.max(EDGE_PADDING, winHeight - BIP_SIZE - EDGE_PADDING)
   return {
     x: Math.min(Math.max(EDGE_PADDING, Math.round(x)), maxX),
     y: Math.min(Math.max(EDGE_PADDING, Math.round(y)), maxY)
   }
+}
+
+/** Keeps the whole chat window on screen: above or below the bird, or beside it when neither has room. */
+function dialogPlace(pos: { x: number; y: number }): React.CSSProperties {
+  const { innerWidth: width, innerHeight: height } = window
+  const gap = 12
+  const dialogWidth = Math.min(460, width - 2 * EDGE_PADDING)
+  const onRight = pos.x > width / 2
+  const room = Math.max(pos.y, height - pos.y - BIP_SIZE) - gap - EDGE_PADDING
+  const sideRoom = (onRight ? pos.x : width - pos.x - BIP_SIZE) - gap - EDGE_PADDING
+  if (room < 440 && sideRoom >= dialogWidth) {
+    const tall = Math.min(600, height - 2 * EDGE_PADDING)
+    const top = Math.min(Math.max(EDGE_PADDING, pos.y + BIP_SIZE / 2 - tall / 2), height - tall - EDGE_PADDING)
+    return { top: top - pos.y, bottom: 'auto', maxHeight: tall, right: 'auto', left: onRight ? -dialogWidth - gap : BIP_SIZE + gap }
+  }
+  const left = Math.min(Math.max(EDGE_PADDING, onRight ? pos.x + BIP_SIZE - dialogWidth : pos.x), width - dialogWidth - EDGE_PADDING)
+  return { left: left - pos.x, right: 'auto', maxHeight: Math.min(600, room) }
 }
 
 function isShakeGesture(history: Array<{ x: number; y: number; time: number }>): boolean {
@@ -89,7 +104,7 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
   const queryClient = useQueryClient()
   const [isOpen, setIsOpen] = useState(false)
   const [mood, setMood] = useState<BipMood>('idle')
-  const [eyeOffset, setEyeOffset] = useState({ x: 0, y: 0 })
+  const [lean, setLean] = useState(0)
   const [isHovered, setIsHovered] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [hint, setHint] = useState<string | null>(null)
@@ -185,8 +200,8 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
         }
       }
     } catch {}
-    const defaultX = typeof window !== 'undefined' ? window.innerWidth - BIP_WIDTH - 24 : 100
-    const defaultY = typeof window !== 'undefined' ? window.innerHeight - BIP_HEIGHT - 24 : 100
+    const defaultX = typeof window !== 'undefined' ? window.innerWidth - BIP_SIZE - 24 : 100
+    const defaultY = typeof window !== 'undefined' ? window.innerHeight - BIP_SIZE - 24 : 100
     return clampPosition(defaultX, defaultY)
   })
 
@@ -225,9 +240,9 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
-  // Gaze tracking - Eyes follow cursor
+  // Falls asleep when nothing moves, wakes when the cursor does
   useEffect(() => {
-    function handleMouseMove(e: MouseEvent) {
+    function handleMouseMove() {
       // Reset sleep state on movement
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current)
       idleTimerRef.current = window.setTimeout(() => {
@@ -239,24 +254,6 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
       if (mood === 'sleeping') {
         setMood('curious')
       }
-
-      if (containerRef.current) {
-        const rect = containerRef.current.getBoundingClientRect()
-        const centerX = rect.left + rect.width / 2
-        const centerY = rect.top + 40
-
-        const dx = e.clientX - centerX
-        const dy = e.clientY - centerY
-        const dist = Math.sqrt(dx * dx + dy * dy)
-
-        if (dist > 15) {
-          const factor = Math.min(1, 350 / dist)
-          setEyeOffset({
-            x: Math.max(-4, Math.min(4, (dx / 60) * factor)),
-            y: Math.max(-3, Math.min(3, (dy / 70) * factor))
-          })
-        }
-      }
     }
 
     window.addEventListener('mousemove', handleMouseMove)
@@ -265,6 +262,13 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current)
     }
   }, [mood, isOpen, loading])
+
+  // Curiosity and joy pass, so it can go back to its branch.
+  useEffect(() => {
+    if (mood !== 'curious' && mood !== 'happy') return
+    const timer = window.setTimeout(() => setMood('idle'), 4000)
+    return () => window.clearTimeout(timer)
+  }, [mood])
 
   // Clear dizzy timeout on unmount
   useEffect(() => {
@@ -283,10 +287,10 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
   // Occasional cute hints when idle
   useEffect(() => {
     const hints = [
-      'Click me to chat! ✨',
-      'Need an idea? Ask away! 💡',
-      'You can drag me anywhere! 🚀',
-      'Always ready to help! 🤖'
+      'Click me to chat',
+      'Need an idea? Ask me',
+      'You can carry me anywhere',
+      'I can add a task for you'
     ]
     const hintInterval = window.setInterval(() => {
       if (!isOpen && mood !== 'sleeping' && mood !== 'dizzy' && Math.random() > 0.6) {
@@ -352,6 +356,8 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
     }
 
     if (dragRef.current.hasMoved) {
+      const [before, last] = shakeHistoryRef.current.slice(-2)
+      if (last) setLean(prev => Math.max(-26, Math.min(26, prev * 0.7 + (last.x - before.x) * 0.9)))
       const nextPos = clampPosition(
         dragRef.current.originX + dx,
         dragRef.current.originY + dy
@@ -364,6 +370,7 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
     if (dragRef.current.pointerId !== e.pointerId) return
 
     shakeHistoryRef.current = []
+    setLean(0)
     const moved = dragRef.current.hasMoved
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -586,7 +593,7 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
         {
           id: `err-${Date.now()}`,
           role: 'assistant',
-          text: `*Beep* ⚠️ ${cleanMsg}`
+          text: cleanMsg
         }
       ])
       setMood('curious')
@@ -668,7 +675,7 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
     if (action === 'new-note') {
       onCreateNote?.()
       setMood('excited')
-      setMessages(prev => [...prev, { role: 'assistant', text: 'Created a fresh blank note for you! 📝✨' }])
+      setMessages(prev => [...prev, { role: 'assistant', text: 'Your new note is open.' }])
       window.setTimeout(() => setMood('idle'), 2500)
     } else if (action === 'tasks') {
       onNavigate?.('/tasks')
@@ -693,7 +700,6 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
       {/* Speech Hint Bubble */}
       {hint && !isOpen && (
         <div className="bip-hint-bubble">
-          <Sparkles size={13} color="#9333ea" />
           <span>{hint}</span>
         </div>
       )}
@@ -702,6 +708,7 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
       {isOpen && (
         <div
           className={`bip-dialog ${isRightHalf ? 'align-right' : 'align-left'} ${isTopHalf ? 'open-down' : 'open-up'}`}
+          style={dialogPlace(pos)}
           onClick={e => e.stopPropagation()}
           onMouseDown={e => e.stopPropagation()}
           onPointerDown={e => e.stopPropagation()}
@@ -710,7 +717,7 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
           <div className="bip-dialog-header">
             <div className="bip-dialog-title">
               <span className="bip-status-dot" />
-              <span>Bip · Little Helper</span>
+              <span>Bip</span>
             </div>
             <div className="bip-dialog-actions">
               <button
@@ -972,13 +979,14 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
         </div>
       )}
 
-      {/* The Animated Robot Figure */}
-      <BipFigure
+      {/* The bird itself */}
+      <BirdFigure
         mood={mood}
-        eyeOffset={eyeOffset}
+        lean={lean}
         isHovered={isHovered}
         isDragging={isDragging}
         isSpeaking={isSpeaking}
+        wanders={!isOpen && !hint}
         onClick={handleFigureClick}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -993,7 +1001,7 @@ export function RobotCompanion({ onCreateNote, onNavigate }: RobotCompanionProps
           }
         }}
         onMouseLeave={() => setIsHovered(false)}
-        size={76}
+        size={BIP_SIZE}
       />
 
       {/* Floating Ground Shadow */}

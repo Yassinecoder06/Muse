@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlarmClock, Check, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { api } from '../services/api'
 import { robotAudio } from '../services/robot-audio.service'
 import { alarmsFrom, countdownLabel, snoozePatch, type Alarm } from '../services/reminders'
-import { BipFigure } from './RobotCompanion/BipFigure'
+import { BirdFigure } from './RobotCompanion/BirdFigure'
 
 const FIRED_KEY = 'muse-fired-reminders'
 const MISSED_WINDOW_MS = 15 * 60_000 // ring for reminders missed while the tab was closed, if recent
 const ALARM_MAX_MS = 2 * 60_000 // stop the sound after 2 minutes; the card stays
 const BIP_LINES = [
-  'Beep boop! Time to get this done ✨',
-  'Bzzt! Your reminder is here 🤖',
-  'Ding ding! Bip is on duty ⏰',
-  "Psst… don't forget this one! 💜"
+  'You asked me to remind you.',
+  'It is time.',
+  'I flew over to tell you.',
+  'Do not forget this one.'
 ]
 
 const reminderKey = (task: Alarm) => `${task.id}@${task.reminder_at}`
@@ -99,7 +99,7 @@ export function BipAlarmCenter() {
   function notify(task: Alarm) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return
     try {
-      const notification = new Notification(`Bip ⏰ ${task.text}`, {
+      const notification = new Notification(task.text, {
         body: `${BIP_LINES[task.text.length % BIP_LINES.length]} · ${countdownLabel(task.due)}`,
         tag: task.id,
         requireInteraction: true
@@ -130,8 +130,7 @@ export function BipAlarmCenter() {
     <div className="bip-alarm-backdrop" role="alertdialog" aria-live="assertive" aria-label="Reminder">
       {ringing.map(task => (
         <div key={task.id} className="bip-alarm-card">
-          <div className="bip-alarm-figure"><BipFigure mood="excited" size={92} isSpeaking /></div>
-          <span className="bip-alarm-kicker"><AlarmClock size={14} /> Reminder</span>
+          <div className="bip-alarm-figure"><BirdFigure mood="excited" size={150} isSpeaking /></div>
           <h2>{task.text}</h2>
           <p className="bip-alarm-line">{BIP_LINES[task.text.length % BIP_LINES.length]}</p>
           <div className="bip-alarm-countdown">{countdownLabel(task.due, now)}</div>

@@ -201,27 +201,39 @@ class _EntryFormState extends State<EntryForm> {
     if (mounted) Navigator.pop(context);
   }
 
-  Widget _row(IconData icon, String label, String value, VoidCallback? onTap, {VoidCallback? clear}) => ListTile(
-      leading: Icon(icon), onTap: onTap,
-      title: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, children: [Text(label), Text(value, style: const TextStyle(fontWeight: FontWeight.w600))]),
+  Widget _row(String label, String value, VoidCallback? onTap, {VoidCallback? clear}) => ListTile(
+      onTap: onTap,
+      title: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, children: [Text(label, style: const TextStyle(fontWeight: FontWeight.w400)), Text(value, style: TextStyle(fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.primary))]),
       trailing: clear == null ? null : IconButton(tooltip: 'Remove ${label.toLowerCase()}', icon: const Icon(Icons.close, size: 20), onPressed: clear));
+
+  Widget _ringSwitch() => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile(
+            title: Text(_ring ? 'Rings like an alarm' : 'Shows a notification'),
+            subtitle: Text(_ring ? 'Until you stop it, even on silent' : 'Turn on to make it ring until you stop it'),
+            value: _ring, onChanged: (v) => setState(() => _ring = v),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final type = widget.type, color = type.color(context), scheme = Theme.of(context).colorScheme, now = DateTime.now(), today = dayOf(now), tomorrow = DateTime(now.year, now.month, now.day + 1);
+    final type = widget.type, scheme = Theme.of(context).colorScheme, now = DateTime.now(), today = dayOf(now), tomorrow = DateTime(now.year, now.month, now.day + 1);
     final choices = {0, 10, 30, 60, 120, 1440, ?_minutes}.toList()..sort();
     return Scaffold(
       appBar: AppBar(
-        title: Row(children: [Icon(type.icon, color: color), const SizedBox(width: 10), Flexible(child: Text(widget.entry == null ? 'New ${type.word.toLowerCase()}' : type.word, style: const TextStyle(fontSize: 20)))]),
-        actions: [if (widget.entry != null) IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: _delete), const SizedBox(width: 4)],
+        title: Text(widget.entry == null ? 'New ${type.word.toLowerCase()}' : type.word),
+        actions: [if (widget.entry != null) Tooltip(message: 'Delete', child: TextButton(onPressed: _delete, child: const Text('Delete'))), const SizedBox(width: 8)],
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+      body: ListView(padding: const EdgeInsets.fromLTRB(22, 8, 22, 24), children: [
         if (_isAlarm)
           Semantics(
             button: true,
             label: 'Alarm time ${_time!.hour}:${_time!.minute.toString().padLeft(2, '0')}, tap to change',
             excludeSemantics: true,
-            child: InkWell(borderRadius: BorderRadius.circular(16), onTap: _pickTime, child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(clockKey(_at(_time)!), textAlign: TextAlign.center, style: TextStyle(fontSize: 76, height: 1.1, fontWeight: FontWeight.w300, color: color)))),
+            child: InkWell(borderRadius: leaf(28, 9), onTap: _pickTime, child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(clockKey(_at(_time)!), style: TextStyle(fontSize: 84, height: 1, letterSpacing: -4, fontWeight: FontWeight.w700, color: scheme.error)))),
           ),
         TextField(
           controller: _title,
@@ -237,22 +249,19 @@ class _EntryFormState extends State<EntryForm> {
           for (final (label, d) in [('Today', today), ('Tomorrow', tomorrow), if (type == EntryType.task) ('No date', null)]) ChoiceChip(label: Text(label), selected: _day == d, onSelected: (_) => _setDay(d)),
         ]),
         const SizedBox(height: 10),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(children: [
-            _row(Icons.calendar_today, 'Day', _day == null ? 'None' : dayName(_day!), _pickDay),
-            if (_isEvent) SwitchListTile(secondary: const Icon(Icons.wb_sunny_outlined), title: const Text('All day'), value: _allDay, onChanged: (v) => setState(() {
+        Lines([
+            _row('Day', _day == null ? 'None' : dayName(_day!), _pickDay),
+            if (_isEvent) SwitchListTile(title: const Text('All day', style: TextStyle(fontWeight: FontWeight.w400)), value: _allDay, onChanged: (v) => setState(() {
               _allDay = v;
               if (!v) _time ??= const TimeOfDay(hour: 9, minute: 0);
             })),
             if (!_isAlarm && !_allDay || type == EntryType.task)
-              _row(Icons.schedule, _isEvent ? 'Starts' : 'Time', _time == null ? 'None' : clockKey(DateTime(0, 1, 1, _time!.hour, _time!.minute)), _day == null ? null : _pickTime, clear: _isEvent || _time == null ? null : () => setState(() { _time = null; _exact = false; })),
+              _row(_isEvent ? 'Starts' : 'Time', _time == null ? 'None' : clockKey(DateTime(0, 1, 1, _time!.hour, _time!.minute)), _day == null ? null : _pickTime, clear: _isEvent || _time == null ? null : () => setState(() { _time = null; _exact = false; })),
             if (_isEvent && !_allDay)
-              _row(Icons.flag_outlined, 'Ends', _end == null ? 'Not set' : '${clockKey(DateTime(0, 1, 1, _end!.hour, _end!.minute))}${_span > 0 ? ' (+$_span d)' : ''}', _pickEnd, clear: _end == null ? null : () => setState(() { _end = null; _span = 0; })),
-            _row(Icons.repeat, 'Repeat', _repeat?.ending(null).label ?? 'Never', _pickRepeat),
-            if (_repeat != null) _row(Icons.event_busy_outlined, 'Ends', _repeat!.until == null ? 'Never' : dayName(_repeat!.until!), _pickUntil, clear: _repeat!.until == null ? null : () => setState(() => _repeat = _repeat!.ending(null))),
-          ]),
-        ),
+              _row('Ends', _end == null ? 'Not set' : '${clockKey(DateTime(0, 1, 1, _end!.hour, _end!.minute))}${_span > 0 ? ' (+$_span d)' : ''}', _pickEnd, clear: _end == null ? null : () => setState(() { _end = null; _span = 0; })),
+            _row('Repeat', _repeat?.ending(null).label ?? 'Never', _pickRepeat),
+            if (_repeat != null) _row('Ends', _repeat!.until == null ? 'Never' : dayName(_repeat!.until!), _pickUntil, clear: _repeat!.until == null ? null : () => setState(() => _repeat = _repeat!.ending(null))),
+        ]),
         if (_repeat?.freq == 'WEEKLY') ...[
           const SizedBox(height: 10),
           Wrap(spacing: 6, children: [
@@ -269,7 +278,7 @@ class _EntryFormState extends State<EntryForm> {
         ],
         if (_isEvent) ...[
           const SizedBox(height: 14),
-          TextField(controller: _place, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Where? (optional)', prefixIcon: Icon(Icons.place_outlined))),
+          TextField(controller: _place, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Where? (optional)')),
         ],
         if (!_isAlarm && _day != null) ...[
           const SectionTitle('Remind me'),
@@ -280,24 +289,17 @@ class _EntryFormState extends State<EntryForm> {
               ChoiceChip(label: Text(!_isEvent && _time == null && m == 0 ? 'At 9:00 that day' : minutesLabel(m)), selected: !_exact && _minutes == m, onSelected: (_) => setState(() { _minutes = m; _exact = false; _error = null; })),
           ]),
           if (_minutes != null || _exact) ...[
-            const SizedBox(height: 10),
-            Card(
-                clipBehavior: Clip.antiAlias,
-                child: SwitchListTile(
-                  secondary: Icon(_ring ? Icons.alarm : Icons.notifications_none, color: _ring ? EntryType.alarm.color(context) : null),
-                  title: Text(_ring ? 'Rings like an alarm' : 'Shows a notification'),
-                  subtitle: Text(_ring ? 'Until you stop it, even on silent' : 'Turn on to make it ring until you stop it'),
-                  value: _ring, onChanged: (v) => setState(() => _ring = v),
-                )),
+            _ringSwitch(),
           ],
         ],
+        if (_isAlarm && widget.entry != null) _ringSwitch(),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 14), child: Semantics(liveRegion: true, child: Text(_error!, style: TextStyle(color: scheme.error, fontWeight: FontWeight.w600)))),
       ]),
       bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        minimum: const EdgeInsets.fromLTRB(22, 8, 22, 12),
         child: Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-          child: FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54), backgroundColor: color, foregroundColor: scheme.brightness == Brightness.dark ? Colors.black : Colors.white), onPressed: _saving ? null : _save, child: Text(_isAlarm ? 'Set alarm' : 'Save', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+          child: FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)), onPressed: _saving ? null : _save, child: Text(_isAlarm ? 'Set alarm' : 'Save')),
         ),
       ),
     );

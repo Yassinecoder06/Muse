@@ -1,7 +1,7 @@
 name: muse_mobile
 description: Muse for Android. Notes, calendar and alarms that ring.
 publish_to: none
-version: 1.1.0+6
+version: 1.3.0+8
 
 environment:
   sdk: ^3.12.0
@@ -32,3 +32,14 @@ flutter:
   uses-material-design: true
   assets:
     - assets/editor.html
+    - assets/fonts/ # the note editor reads them too
+  fonts:
+    - family: Muse
+      fonts:
+        - asset: assets/fonts/MuseGrotesk-400.ttf
+        - asset: assets/fonts/MuseGrotesk-500.ttf
+          weight: 500
+        - asset: assets/fonts/MuseGrotesk-600.ttf
+          weight: 600
+        - asset: assets/fonts/MuseGrotesk-700.ttf
+          weight: 700

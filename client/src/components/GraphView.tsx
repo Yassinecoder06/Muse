@@ -239,7 +239,7 @@ export function GraphView({ onBack, create }: { onBack: () => void; create: () =
       ctx.fill()
 
       if (isHovered || isFocusedOrigin) {
-        ctx.strokeStyle = isFocusedOrigin ? '#8660f1' : hexWithAlpha('#ffffff', 0.85)
+        ctx.strokeStyle = isFocusedOrigin ? '#1f9d70' : hexWithAlpha('#ffffff', 0.85)
         ctx.lineWidth = isFocusedOrigin ? 2.4 : 1.8
         ctx.stroke()
       }
@@ -256,7 +256,7 @@ export function GraphView({ onBack, create }: { onBack: () => void; create: () =
         ctx.textAlign = 'center'
         ctx.textBaseline = 'top'
         const isDark = document.documentElement.dataset.theme === 'dark'
-        ctx.fillStyle = active ? (isDark ? '#e8e6ec' : '#2a2833') : hexWithAlpha('#8c8a94', DIM)
+        ctx.fillStyle = active ? (isDark ? '#e4e8e7' : '#1f2c28') : hexWithAlpha('#7d8f89', DIM)
         ctx.fillText(label, node.x || 0, (node.y || 0) + radius + 4)
       }
     },
@@ -286,10 +286,10 @@ export function GraphView({ onBack, create }: { onBack: () => void; create: () =
         active = sId === selected || tId === selected
       }
 
-      if (!active) return 'rgba(128,128,140,0.06)'
+      if (!active) return 'rgba(113, 133, 127,0.06)'
       if (link.reason === 'tag') return 'rgba(196,136,42,0.65)'
-      if (link.reason === 'both') return 'rgba(134,96,241,0.65)'
-      return 'rgba(134,96,241,0.4)'
+      if (link.reason === 'both') return 'rgba(14, 106, 77,0.65)'
+      return 'rgba(14, 106, 77,0.4)'
     },
     [selected, matchedNodeIds]
   )
@@ -400,7 +400,7 @@ export function GraphView({ onBack, create }: { onBack: () => void; create: () =
                 graphData={graphData as any}
                 backgroundColor="rgba(0,0,0,0)"
                 nodeLabel={(node: NodeObject) =>
-                  `<div style="font:12px/1.4 'DM Sans',sans-serif;padding:3px 6px;background:rgba(20,18,25,0.85);color:#fff;border-radius:6px;backdrop-filter:blur(4px)"><strong>${escapeAttr(
+                  `<div style="font:12px/1.4 'DM Sans',sans-serif;padding:3px 6px;background:rgba(13, 21, 18,0.85);color:#fff;border-radius:6px;backdrop-filter:blur(4px)"><strong>${escapeAttr(
                     node.title
                   )}</strong>${
                     node.tags.length ? `<br/><span style="opacity:.75">#${node.tags.join(' · #')}</span>` : ''
@@ -498,13 +498,13 @@ export function GraphView({ onBack, create }: { onBack: () => void; create: () =
             {/* Canvas Legend */}
             <aside className="graph-legend">
               <span>
-                <i style={{ background: '#8660f1' }} /> Note
+                <i style={{ background: '#1f9d70' }} /> Note
               </span>
               <span>
                 <i style={{ background: '#2678ca' }} /> Specialized
               </span>
               <span>
-                <i style={{ background: '#059669' }} /> Research
+                <i style={{ background: '#c98a1b' }} /> Research
               </span>
               <span>
                 <i className="edge similar" /> Similar meaning

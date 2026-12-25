@@ -202,7 +202,7 @@ export function GraphSidePanel({
 
         {/* Note body preview */}
         {noteQuery.isLoading ? (
-          <div className="graph-note-body" style={{ color: '#8c8a94', fontStyle: 'italic' }}>
+          <div className="graph-note-body" style={{ color: '#7d8f89', fontStyle: 'italic' }}>
             Loading note content…
           </div>
         ) : sanitizedContent ? (
@@ -211,7 +211,7 @@ export function GraphSidePanel({
             dangerouslySetInnerHTML={{ __html: sanitizedContent }}
           />
         ) : (
-          <div className="graph-note-body" style={{ color: '#8c8a94', fontStyle: 'italic' }}>
+          <div className="graph-note-body" style={{ color: '#7d8f89', fontStyle: 'italic' }}>
             Empty note.
           </div>
         )}
@@ -229,7 +229,7 @@ export function GraphSidePanel({
                 style={{
                   fontSize: '11px',
                   fontWeight: 600,
-                  color: '#8660f1',
+                  color: '#0e6a4d',
                   marginBottom: 6,
                   display: 'flex',
                   alignItems: 'center',
@@ -301,7 +301,7 @@ export function GraphSidePanel({
           )}
 
           {linked.similar.length === 0 && linked.byTag.length === 0 && (
-            <div style={{ fontSize: '12px', color: '#8c8a94', fontStyle: 'italic', padding: '6px 0' }}>
+            <div style={{ fontSize: '12px', color: '#7d8f89', fontStyle: 'italic', padding: '6px 0' }}>
               No connected notes yet. Add tags or related ideas to link them.
             </div>
           )}

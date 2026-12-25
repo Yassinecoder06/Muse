@@ -468,7 +468,7 @@ function SpecializedNoteCard({
       title="Click to open specialized note in editor"
     >
       <div className="action-card-header">
-        <span className="action-card-badge badge-specialized" style={{ color: '#7c3aed', background: '#ede9fe' }}>
+        <span className="action-card-badge badge-specialized" style={{ color: '#0c5840', background: '#dcf0ea' }}>
           <Layers3 size={13} />
           <span>Specialized · {card.category ? card.category.charAt(0).toUpperCase() + card.category.slice(1) : 'Structured'}</span>
         </span>
@@ -491,9 +491,9 @@ function SpecializedNoteCard({
 
 function TemplateCard({ card }: { card: TemplateActionCard }) {
   return (
-    <div className="action-card action-card-template" style={{ borderLeft: '3px solid #8b5cf6' }}>
+    <div className="action-card action-card-template" style={{ borderLeft: '3px solid #0e6a4d' }}>
       <div className="action-card-header">
-        <span className="action-card-badge badge-template" style={{ color: '#6d28d9', background: '#f5f3ff' }}>
+        <span className="action-card-badge badge-template" style={{ color: '#0a4b37', background: '#e6f9f3' }}>
           <SlidersHorizontal size={13} />
           <span>Template Saved</span>
         </span>
@@ -540,7 +540,7 @@ function GeneratedImageCard({ card, onNavigate }: { card: GeneratedImageActionCa
     <div className="action-card generated-image-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div className="action-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div className="action-card-title-group" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <ImageIcon size={16} className="action-card-icon" style={{ color: '#ec4899' }} />
+          <ImageIcon size={16} className="action-card-icon" style={{ color: '#1f9d70' }} />
           <span className="action-card-title" style={{ fontWeight: 600 }}>{card.title || 'Generated Image'}</span>
           {card.data?.model && (
             <span
@@ -549,9 +549,9 @@ function GeneratedImageCard({ card, onNavigate }: { card: GeneratedImageActionCa
                 fontSize: 11,
                 padding: '2px 8px',
                 borderRadius: 12,
-                backgroundColor: 'rgba(236, 72, 153, 0.1)',
-                color: '#db2777',
-                border: '1px solid rgba(236, 72, 153, 0.2)'
+                backgroundColor: 'rgba(31, 157, 112, 0.1)',
+                color: 'var(--muse-key)',
+                border: '1px solid rgba(31, 157, 112, 0.2)'
               }}
             >
               {card.data.model}

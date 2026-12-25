@@ -1,4 +1,5 @@
-import { Bot, Check, Moon, Sun, User } from 'lucide-react'
+import { Bird, Check, Moon, Sun, User } from 'lucide-react'
+import { BirdFigure } from '../../../components/RobotCompanion/BirdFigure'
 import { PhoneNotifications } from '../../../components/PhoneNotifications'
 import { SettingsCard, SettingsRow, SettingsSection, SettingsSwitch } from '../ui'
 
@@ -140,15 +141,13 @@ export function GeneralSection({
 
       <PhoneNotifications/>
 
-      <SettingsCard title="Bip" icon={<Bot size={16}/>}>
-        <SettingsRow label="Show Bip the robot" description="A companion that moves around the screen and helps you.">
+      <SettingsCard title="Bip" icon={<Bird size={16}/>}>
+        <SettingsRow label="Show Bip" description="A hummingbird that keeps you company, answers questions and rings your reminders.">
           <SettingsSwitch checked={showBip} onChange={setShowBip} label="Show Bip"/>
         </SettingsRow>
 
         <div className="bip-hero-banner">
-          <div className="bip-hero-badge" aria-hidden="true">
-            <Bot size={20}/>
-          </div>
+          <div aria-hidden="true"><BirdFigure size={72} mood={showBip ? 'idle' : 'sleeping'}/></div>
           <div className="bip-hero-text">
             <div className="bip-hero-title">
               <span>Floating companion</span>
@@ -159,8 +158,8 @@ export function GeneralSection({
             </div>
             <p className="bip-hero-desc">
               {showBip
-                ? 'Bip is active and floating on your screen. Click or drag Bip anywhere to chat, summarize notes, or dictate.'
-                : 'Bip is hidden from your screen. Toggle on to bring back your robotic companion.'}
+                ? 'Click Bip to chat or dictate, and drag it wherever you like. It lands on a branch when you are busy.'
+                : 'Bip is asleep. Turn it on to bring it back.'}
             </p>
           </div>
         </div>

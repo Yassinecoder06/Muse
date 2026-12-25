@@ -171,7 +171,7 @@ export function VoiceSection() {
       {/* 3. Bip Sounds */}
       <SettingsCard
         title="Bip sounds"
-        description="Interactive robot audio cues, chirps, and emotional feedback."
+        description="Short bird calls when something happens."
         icon={<Bot size={16}/>}
         actions={
           <button
@@ -185,20 +185,20 @@ export function VoiceSection() {
           </button>
         }
       >
-        <SettingsRow label="Robot sound effects" description="Chirps, boops, thinking pulses, completed tasks, and drag reactions.">
+        <SettingsRow label="Bird calls" description="When you click or carry Bip, while it thinks, and when a task is done.">
           <SettingsSwitch
             checked={!!voiceSettings.soundEffectsEnabled}
             onChange={next => {
               update({ soundEffectsEnabled: next })
               if (next) robotAudio.play('chirp')
             }}
-            label="Robot sound effects"
+            label="Bird calls"
           />
         </SettingsRow>
 
         {voiceSettings.soundEffectsEnabled ? (
           <>
-            <SettingsRow label="Sound effects volume" description="Master loudness of Bip's robot sounds.">
+            <SettingsRow label="Sound effects volume" description="How loud Bip's calls are.">
               <div className="vs-slider-group">
                 <input
                   type="range"
@@ -214,11 +214,11 @@ export function VoiceSection() {
               </div>
             </SettingsRow>
 
-            <SettingsRow label="Sound samples" description="Preview different robot audio cues at the current volume.">
+            <SettingsRow label="Sound samples" description="Listen to the calls at this volume.">
               <div className="vs-sound-chips">
                 <button type="button" className="vs-chip" onClick={() => robotAudio.play('chirp')}>Chirp</button>
-                <button type="button" className="vs-chip" onClick={() => robotAudio.play('boop')}>Boop</button>
-                <button type="button" className="vs-chip" onClick={() => robotAudio.play('blip')}>Blip</button>
+                <button type="button" className="vs-chip" onClick={() => robotAudio.play('boop')}>Land</button>
+                <button type="button" className="vs-chip" onClick={() => robotAudio.play('blip')}>Peep</button>
                 <button type="button" className="vs-chip" onClick={() => robotAudio.play('excited')}>Excited</button>
                 <button type="button" className="vs-chip" onClick={() => robotAudio.play('success')}>Success</button>
               </div>

@@ -5,25 +5,25 @@
 
 .settings-page {
   /* Color tokens - Light theme default */
-  --st-bg: #f6f5f8;
+  --st-bg: #f4f6f5;
   --st-surface: #ffffff;
-  --st-surface-hover: #faf9fc;
-  --st-border: #e6e3ed;
-  --st-border-subtle: #f0eef5;
-  --st-text: #22202a;
-  --st-text-secondary: #5e5a6a;
-  --st-muted: #7e7a89;
-  --st-accent: #6f5fd0;
-  --st-accent-hover: #5d4dc4;
-  --st-accent-soft: #eee9ff;
-  --st-accent-glow: rgba(111, 95, 208, 0.16);
+  --st-surface-hover: #f8faf9;
+  --st-border: #dfe6e4;
+  --st-border-subtle: #ebf0ee;
+  --st-text: #182420;
+  --st-text-secondary: #4c615a;
+  --st-muted: #6b817a;
+  --st-accent: #0d6046;
+  --st-accent-hover: #0b523b;
+  --st-accent-soft: #dcf0ea;
+  --st-accent-glow: rgba(13, 96, 70, 0.16);
   --st-danger: #c2453d;
   --st-danger-soft: #fdf2f1;
   --st-success: #15803d;
   --st-success-soft: #f0fdf4;
-  --st-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 14px rgba(34, 32, 42, 0.03);
-  --st-card-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(34, 32, 42, 0.05);
-  --st-focus-ring: 0 0 0 3px rgba(111, 95, 208, 0.22);
+  --st-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 14px rgba(24, 36, 32, 0.03);
+  --st-card-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(24, 36, 32, 0.05);
+  --st-focus-ring: 0 0 0 3px rgba(13, 96, 70, 0.22);
   --st-radius-sm: 6px;
   --st-radius-md: 9px;
   --st-radius-lg: 14px;
@@ -38,25 +38,25 @@
 
 /* Dark theme tokens */
 [data-theme=dark] .settings-page {
-  --st-bg: #141318;
-  --st-surface: #1e1d23;
-  --st-surface-hover: #26242e;
-  --st-border: #2f2d38;
-  --st-border-subtle: #25232d;
-  --st-text: #edecef;
-  --st-text-secondary: #b3b0be;
-  --st-muted: #93909e;
-  --st-accent: #a996ff;
-  --st-accent-hover: #b8a8ff;
-  --st-accent-soft: #2c2642;
-  --st-accent-glow: rgba(169, 150, 255, 0.2);
+  --st-bg: #0f1513;
+  --st-surface: #181f1d;
+  --st-surface-hover: #1c2824;
+  --st-border: #24312d;
+  --st-border-subtle: #1b2723;
+  --st-text: #ebedec;
+  --st-text-secondary: #9fb7af;
+  --st-muted: #7f978f;
+  --st-accent: #2cba8d;
+  --st-accent-hover: #30cb99;
+  --st-accent-soft: #162f27;
+  --st-accent-glow: rgba(44, 186, 141, 0.2);
   --st-danger: #f0938b;
   --st-danger-soft: #392224;
   --st-success: #4ade80;
   --st-success-soft: #142d1f;
   --st-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.25);
   --st-card-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.35);
-  --st-focus-ring: 0 0 0 3px rgba(169, 150, 255, 0.28);
+  --st-focus-ring: 0 0 0 3px rgba(44, 186, 141, 0.28);
 }
 
 /* ==========================================================================
@@ -230,7 +230,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--st-accent), #4f46e5);
+  background: var(--st-accent);
   color: #ffffff;
   font-size: 12px;
   font-weight: 700;
@@ -798,7 +798,7 @@
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--st-accent), #4338ca);
+  background: var(--st-accent);
   color: #ffffff;
   font-size: 19px;
   font-weight: 700;
@@ -916,14 +916,14 @@
 
 .theme-tile-preview.light {
   background: #ffffff;
-  border-color: #e5e3ea;
-  color: #24222b;
+  border-color: #e0e5e4;
+  color: #1b2522;
 }
 
 .theme-tile-preview.dark {
-  background: #17161b;
-  border-color: #312f38;
-  color: #ecebf0;
+  background: #121816;
+  border-color: #27332f;
+  color: #e9eceb;
 }
 
 .theme-preview-sidebar {
@@ -938,20 +938,20 @@
 }
 
 .theme-tile-preview.light .theme-preview-sidebar {
-  background: #f4f3f6;
-  border-color: #eae8ee;
+  background: #f2f4f3;
+  border-color: #e6eae9;
 }
 
 .theme-tile-preview.dark .theme-preview-sidebar {
-  background: #201f25;
-  border-color: #2e2c34;
+  background: #1a211f;
+  border-color: #252f2c;
 }
 
 .theme-preview-brand {
   width: 14px;
   height: 14px;
   border-radius: 4px;
-  background: #6f5fd0;
+  background: #0d6046;
   margin-bottom: 3px;
 }
 
@@ -965,11 +965,11 @@
 
 .theme-preview-nav-item.active {
   opacity: 0.85;
-  background: #6f5fd0;
+  background: #0d6046;
 }
 
 .theme-tile-preview.dark .theme-preview-nav-item.active {
-  background: #a996ff;
+  background: #2cba8d;
 }
 
 .theme-preview-content {
@@ -1000,13 +1000,13 @@
 }
 
 .theme-tile-preview.light .theme-preview-card {
-  background: #faf9fb;
-  border: 1px solid #eeecf2;
+  background: #f8faf9;
+  border: 1px solid #eaeeed;
 }
 
 .theme-tile-preview.dark .theme-preview-card {
-  background: #27252d;
-  border: 1px solid #36343e;
+  background: #1e2825;
+  border: 1px solid #2b3834;
 }
 
 .theme-preview-line {

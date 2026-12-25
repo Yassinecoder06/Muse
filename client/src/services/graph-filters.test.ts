@@ -275,13 +275,13 @@ test('getNodeColor and getNodeRadius map visual attributes predictably', () => {
   const specialized = mockNode('3', { kind: 'specialized', word_count: 50 })
 
   // Color by kind
-  assert.equal(getNodeColor(note, 'kind'), '#8660f1')
-  assert.equal(getNodeColor(research, 'kind'), '#059669')
+  assert.equal(getNodeColor(note, 'kind'), '#1f9d70')
+  assert.equal(getNodeColor(research, 'kind'), '#c98a1b')
   assert.equal(getNodeColor(specialized, 'kind'), '#2678ca')
 
   // Color by age
   const recent = mockNode('r', { updated_at: '2026-11-11T12:00:00Z' })
-  assert.equal(getNodeColor(recent, 'age', baseTime), '#8660f1')
+  assert.equal(getNodeColor(recent, 'age', baseTime), '#1f9d70')
 
   // Radius by connections
   assert.equal(getNodeRadius(note, 'connections', 0), 3)

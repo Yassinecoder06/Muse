@@ -1203,7 +1203,7 @@ export async function executeAgentTool(
         ) {
           category = 'research'
           title = title || 'Research Report'
-          color = 'emerald'
+          color = 'amber'
           aiInstruction = 'Help conduct deep structured research with evidence-based reasoning, citations, and critical review.'
           finalFields = {
             topic: String(userFields.topic || title || ''),

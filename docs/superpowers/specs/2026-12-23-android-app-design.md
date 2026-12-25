@@ -18,7 +18,13 @@ Gemini through MCP. No Bip, chats or AI settings on the phone.
 | Graph, insights, AI providers, connected apps, Secure Vault | no | yes |
 
 **Screens:** Today, Calendar (month + day list), Notes, Alarms; one + button (Note, Task, Event,
-Alarm). Each type has its own colour, icon and word. Every reminder says "Rings" or "Notifies".
+Alarm). Each type has its own word.
+Every reminder says "Rings" or "Notifies".
+
+**Look (1.3, Hummingbird):** green is where you are and what comes next; ruby only means late or
+ringing. What you tap is a leaf: round, with one tight corner. The bird shows the day: hovering with
+its beak at the next time, on its branch when you are free, asleep when the day is done, wings wide on
+ruby while an alarm rings. Rows with lines, no cards. Font: Familjen Grotesk, plus leaf shapes for ☐ and ☑.
 
 **How it works**
 - Flutter, Android only. Local SQLite holds items and an outbox of changes made offline. The app

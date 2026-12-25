@@ -23,6 +23,7 @@ import 'today.dart';
 final _nav = GlobalKey<NavigatorState>();
 final _showToday = ValueNotifier(0); // the morning summary was tapped
 final _messenger = GlobalKey<ScaffoldMessengerState>();
+final _noTheme = ValueNotifier<String?>(null); // until the store is open
 
 class MuseApp extends StatefulWidget {
   const MuseApp({super.key, this.store});
@@ -59,6 +60,8 @@ class _MuseAppState extends State<MuseApp> with WidgetsBindingObserver {
       _messenger.currentState?.showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 8)));
       store.messages.value = null;
     });
+    // Android then opens the app's window in the same colours next time.
+    store.theme.addListener(() => Phone.call<void>('theme', store.theme.value));
     final setup = store.signedIn && await store.db.get('setup') == null;
     setState(() { _store = store; _setup = setup; });
     final launch = await Alarms.plugin.getNotificationAppLaunchDetails();
@@ -126,27 +129,31 @@ class _MuseAppState extends State<MuseApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final store = _store;
-    return MaterialApp(
-      title: 'Muse', navigatorKey: _nav, scaffoldMessengerKey: _messenger, debugShowCheckedModeBanner: false,
-      theme: museTheme(Brightness.light), darkTheme: museTheme(Brightness.dark),
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      supportedLocales: const [Locale('en', 'GB')], // weeks start on Monday
-      home: store == null
-          ? const Scaffold()
-          : ListenableBuilder(
-              listenable: store,
-              builder: (context, _) {
-                if (!store.signedIn || _signIn) {
-                  return SignInPage(store, onDone: () async {
-                    final setup = await store.db.get('setup') == null;
-                    setState(() { _signIn = false; _setup = setup; });
-                    await _connected(store);
-                    await _shared();
-                  });
-                }
-                if (_setup) return PhoneSetupPage(store, onDone: () { store.db.set('setup', 'done'); setState(() => _setup = false); });
-                return Home(store, onSignIn: () => setState(() => _signIn = true));
-              }),
+    return ValueListenableBuilder(
+      valueListenable: store?.theme ?? _noTheme,
+      builder: (context, theme, _) => MaterialApp(
+        title: 'Muse', navigatorKey: _nav, scaffoldMessengerKey: _messenger, debugShowCheckedModeBanner: false,
+        theme: museLight, darkTheme: museDark, themeMode: switch (theme) { 'light' => ThemeMode.light, 'dark' => ThemeMode.dark, _ => ThemeMode.system },
+        themeAnimationDuration: MediaQuery.maybeDisableAnimationsOf(context) == true ? Duration.zero : themeFade, themeAnimationCurve: Curves.easeInOut,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('en', 'GB')], // weeks start on Monday
+        home: store == null
+            ? const Scaffold()
+            : ListenableBuilder(
+                listenable: store,
+                builder: (context, _) {
+                  if (!store.signedIn || _signIn) {
+                    return SignInPage(store, onDone: () async {
+                      final setup = await store.db.get('setup') == null;
+                      setState(() { _signIn = false; _setup = setup; });
+                      await _connected(store);
+                      await _shared();
+                    });
+                  }
+                  if (_setup) return PhoneSetupPage(store, onDone: () { store.db.set('setup', 'done'); setState(() => _setup = false); });
+                  return Home(store, onSignIn: () => setState(() => _signIn = true));
+                }),
+      ),
     );
   }
 }
@@ -182,17 +189,15 @@ class _HomeState extends State<Home> {
       context: context, showDragHandle: true, isScrollControlled: true,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+          child: Lines([
             for (final t in const [EntryType.alarm, EntryType.task, EntryType.event, EntryType.note])
               ListTile(
-                key: ValueKey('add-${t.name}'),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
-                leading: Container(width: 48, height: 48, decoration: BoxDecoration(color: t.color(context).withValues(alpha: .14), borderRadius: BorderRadius.circular(14)), child: Icon(t.icon, color: t.color(context))),
-                title: Text(t.word, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                subtitle: Text(t.hint),
+                key: ValueKey('add-${t.name}'), contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                title: Text(t.word, style: const TextStyle(fontSize: 24, height: 1.2, letterSpacing: -.5, fontWeight: FontWeight.w700)),
+                subtitle: Text(t.hint, style: const TextStyle(fontSize: 16)),
                 onTap: () => Navigator.pop(context, t),
               ),
-            const SizedBox(height: 12),
           ]),
         ),
       ),
@@ -208,44 +213,70 @@ class _HomeState extends State<Home> {
     await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => EntryForm(widget.store, type: type, day: day)));
   }
 
+  Widget _settings([Color? color]) => IconButton(tooltip: 'Settings', color: color ?? Theme.of(context).colorScheme.onSurfaceVariant, icon: const Icon(Icons.settings_outlined), onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsPage(widget.store, onSignIn: widget.onSignIn))));
+
+  Widget _tabButton(int i, String name) {
+    final scheme = Theme.of(context).colorScheme, here = _tab == i;
+    return Expanded(
+      child: Semantics(
+        button: true, selected: here, label: name, hint: 'Tab ${i + 1} of 4', excludeSemantics: true, onTap: () => setState(() => _tab = i),
+        child: InkResponse(
+          key: ValueKey('tab-$name'), onTap: () => setState(() => _tab = i), radius: 44,
+          child: SizedBox(height: 74, child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text(name, style: TextStyle(fontSize: 16, fontWeight: here ? FontWeight.w700 : FontWeight.w400, color: here ? scheme.primary : scheme.onSurfaceVariant))))),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final s = widget.store, scheme = Theme.of(context).colorScheme;
-    const names = ['Today', 'Calendar', 'Notes', 'Alarms'];
+    final s = widget.store, theme = Theme.of(context), scheme = theme.colorScheme;
     final notice = switch (s.state) {
       SyncState.signedOut => ('Muse signed this phone out. Tap to sign in again.', widget.onSignIn),
       SyncState.offline => ('Muse can’t be reached. ${s.waiting > 0 ? 'Your changes are kept and sent later.' : 'Alarms still ring.'}', () { s.sync(); }),
       _ => null,
     };
+    Widget page(int i, Widget child) => TickerMode(enabled: _tab == i, child: i == 0 ? child : SafeArea(bottom: false, child: child));
     return PopScope(
       canPop: _tab == 0,
       onPopInvokedWithResult: (done, _) {
         if (!done) setState(() => _tab = 0);
       },
-      child: Scaffold(
-        appBar: AppBar(title: Text(names[_tab]), actions: [
-          IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsPage(s, onSignIn: widget.onSignIn)))),
-          const SizedBox(width: 4),
-        ]),
-        body: Column(children: [
-          if (notice != null)
-            Material(
-                color: scheme.secondaryContainer,
-                child: InkWell(onTap: notice.$2, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: Row(children: [Icon(Icons.cloud_off, size: 18, color: scheme.onSecondaryContainer), const SizedBox(width: 10), Expanded(child: Text(notice.$1, style: TextStyle(color: scheme.onSecondaryContainer)))])))),
-          Expanded(
-              child: RefreshIndicator(
-                  onRefresh: s.sync,
-                  child: IndexedStack(index: _tab, children: [TodayPage(s), CalendarPage(s, day: _day, onDay: (d) => setState(() => _day = d)), NotesPage(s), AlarmsPage(s)]))),
-        ]),
-        floatingActionButton: FloatingActionButton(tooltip: 'Add', onPressed: _add, backgroundColor: scheme.primary, foregroundColor: scheme.onPrimary, child: const Icon(Icons.add, size: 30)),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab, onDestinationSelected: (i) => setState(() => _tab = i),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Today'),
-            NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Calendar'),
-            NavigationDestination(icon: Icon(Icons.sticky_note_2_outlined), selectedIcon: Icon(Icons.sticky_note_2), label: 'Notes'),
-            NavigationDestination(icon: Icon(Icons.alarm_outlined), selectedIcon: Icon(Icons.alarm_on), label: 'Alarms'),
-          ],
+      child: AnnotatedRegion(
+        value: bars(theme.brightness, onSky: _tab == 0),
+        child: Scaffold(
+          body: RefreshIndicator(
+              onRefresh: s.sync,
+              child: IndexedStack(index: _tab, children: [
+                page(0, TodayPage(s, settings: _settings)),
+                page(1, CalendarPage(s, day: _day, onDay: (d) => setState(() => _day = d), settings: _settings())),
+                page(2, NotesPage(s, settings: _settings())),
+                page(3, AlarmsPage(s, settings: _settings())),
+              ])),
+          bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (notice != null)
+              Material(
+                  color: scheme.secondaryContainer,
+                  child: InkWell(onTap: notice.$2, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12), child: Row(children: [Expanded(child: Text(notice.$1, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: scheme.onSecondaryContainer)))])))),
+            Container(
+              decoration: BoxDecoration(color: scheme.surface, border: Border(top: BorderSide(color: scheme.outlineVariant))),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: SafeArea(
+                top: false,
+                child: Row(children: [
+                  _tabButton(0, 'Today'), _tabButton(1, 'Calendar'),
+                  Tooltip(
+                    message: 'Add',
+                    child: Semantics(
+                      button: true, label: 'Add', excludeSemantics: true, onTap: _add,
+                      child: Material(color: scheme.primary, shape: leafShape(27, tight: 9), clipBehavior: Clip.antiAlias, child: InkWell(key: const ValueKey('add'), onTap: _add, child: SizedBox.square(dimension: 54, child: Icon(Icons.add_rounded, size: 34, color: scheme.onPrimary)))),
+                    ),
+                  ),
+                  _tabButton(2, 'Notes'), _tabButton(3, 'Alarms'),
+                ]),
+              ),
+            ),
+          ]),
         ),
       ),
     );

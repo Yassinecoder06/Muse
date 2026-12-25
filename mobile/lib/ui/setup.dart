@@ -4,6 +4,7 @@ import '../data/api.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 import '../data/summary.dart';
+import 'bird.dart';
 import 'theme.dart';
 
 class SignInPage extends StatefulWidget {
@@ -44,30 +45,40 @@ class _SignInPageState extends State<SignInPage> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: AutofillGroup(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Text('Muse', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: museViolet)),
+    final scheme = Theme.of(context).colorScheme, sky = Sky.of(context), inset = MediaQuery.paddingOf(context).top;
+    return AnnotatedRegion(
+      value: bars(scheme.brightness, onSky: true),
+      child: Scaffold(
+        body: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(
+              color: sky.color, padding: EdgeInsets.fromLTRB(22, inset + 20, 0, 24),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Align(alignment: Alignment.centerRight, child: Bird(BirdPose.perch, width: 250, roam: 90)),
+                const Text('Muse', style: TextStyle(fontSize: 46, height: 1, letterSpacing: -2, fontWeight: FontWeight.w700, color: Colors.white)),
                 const SizedBox(height: 6),
-                Text('Your notes, calendar and alarms.\nSign in with the passphrase you use on the web.', style: TextStyle(fontSize: 16, height: 1.4, color: scheme.onSurfaceVariant)),
-                const SizedBox(height: 28),
-                TextField(controller: _server, keyboardType: TextInputType.url, autocorrect: false, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'Address of your Muse', hintText: 'https://muse.example.com')),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _pass, obscureText: !_show, autocorrect: false, enableSuggestions: false, autofillHints: const [AutofillHints.password], onSubmitted: (_) => _go(),
-                  decoration: InputDecoration(labelText: 'Passphrase', suffixIcon: IconButton(tooltip: _show ? 'Hide passphrase' : 'Show passphrase', icon: Icon(_show ? Icons.visibility_off : Icons.visibility), onPressed: () => setState(() => _show = !_show))),
-                ),
-                if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Semantics(liveRegion: true, child: Text(_error!, style: TextStyle(color: scheme.error, fontWeight: FontWeight.w600)))),
-                const SizedBox(height: 20),
-                FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)), onPressed: _busy ? null : _go, child: _busy ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Text('Sign in', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+                Padding(padding: const EdgeInsets.only(right: 22), child: Text('Your notes, calendar and alarms.', style: TextStyle(fontSize: 18, height: 1.3, color: sky.dim))),
               ]),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 22, 22, 32),
+              child: AutofillGroup(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  TextField(controller: _server, keyboardType: TextInputType.url, autocorrect: false, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'Address of your Muse', hintText: 'https://muse.example.com')),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _pass, obscureText: !_show, autocorrect: false, enableSuggestions: false, autofillHints: const [AutofillHints.password], onSubmitted: (_) => _go(),
+                    decoration: InputDecoration(labelText: 'Passphrase', suffixIcon: IconButton(tooltip: _show ? 'Hide passphrase' : 'Show passphrase', icon: Icon(_show ? Icons.visibility_off : Icons.visibility), onPressed: () => setState(() => _show = !_show))),
+                  ),
+                  const SizedBox(height: 10),
+                  Text('The passphrase you use on the web.', style: TextStyle(fontSize: 15, color: scheme.onSurfaceVariant)),
+                  if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Semantics(liveRegion: true, child: Text(_error!, style: TextStyle(color: scheme.error, fontWeight: FontWeight.w600)))),
+                  const SizedBox(height: 18),
+                  FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)), onPressed: _busy ? null : _go, child: _busy ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Text('Sign in')),
+                ]),
+              ),
+            ),
+          ]),
         ),
       ),
     );
@@ -137,18 +148,16 @@ class _PhoneChecksState extends State<PhoneChecks> with WidgetsBindingObserver {
   Widget _check(String title, String why, bool? ok, VoidCallback fix, {bool unsure = false, String action = 'Allow'}) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
-      leading: Icon(ok == true ? (unsure ? Icons.check_circle_outline : Icons.check_circle) : Icons.error_outline, color: ok == true ? const Color(0xFF2E9E6B) : scheme.error, semanticLabel: ok == true ? 'Allowed' : 'Needs you'),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(why, style: TextStyle(color: scheme.onSurfaceVariant)),
+      leading: Icon(ok == true ? (unsure ? Icons.check_circle_outline : Icons.check_circle) : Icons.error_outline, color: ok == true ? scheme.primary : scheme.error, semanticLabel: ok == true ? 'Allowed' : 'Needs you'),
+      title: Text(title),
+      subtitle: Text(why),
       trailing: ok == true && !unsure ? null : ok == true ? TextButton(onPressed: fix, child: const Text('Open')) : FilledButton.tonal(onPressed: fix, child: Text(action)),
     );
   }
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(children: [
+        Lines([
             _check('Notifications', 'So reminders can appear', _notify, _askNotify),
             if (_exact == false) _check('Exact alarms', 'So they ring at the right minute', _exact, Alarms.askExact),
             _check('Full screen', 'So an alarm shows over the lock screen', _full, () => Phone.call<bool>('openFullScreen')),
@@ -158,9 +167,8 @@ class _PhoneChecksState extends State<PhoneChecks> with WidgetsBindingObserver {
               _check('Autostart', 'Xiaomi: turn it on for Muse, or alarms stop after a restart', _autostart, () => _opened('autostart', 'openAutostart'), unsure: true),
               _check('Show on lock screen', 'Xiaomi: in “Other permissions”, allow “Show on Lock screen” and “Open new windows while running in the background”', _lock, () => _opened('lockscreen', 'openXiaomiPermissions'), unsure: true),
             ],
-          ]),
-        ),
-        const SizedBox(height: 12),
+        ]),
+        const SizedBox(height: 18),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           icon: const Icon(Icons.alarm),
@@ -182,12 +190,12 @@ class PhoneSetupPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Make alarms ring')),
-        body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+        body: ListView(padding: const EdgeInsets.fromLTRB(22, 4, 22, 24), children: [
           Text('Android needs your permission for each of these. You can change them later in Settings.', style: TextStyle(fontSize: 15, height: 1.4, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(height: 16),
           PhoneChecks(store),
         ]),
-        bottomNavigationBar: SafeArea(minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)), onPressed: onDone, child: const Text('Continue', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)))),
+        bottomNavigationBar: SafeArea(minimum: const EdgeInsets.fromLTRB(22, 8, 22, 12), child: FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)), onPressed: onDone, child: const Text('Continue'))),
       );
 }
 
@@ -256,41 +264,42 @@ class _SettingsPageState extends State<SettingsPage> {
           final s = widget.store, last = s.lastSync;
           return Scaffold(
             appBar: AppBar(title: const Text('Settings')),
-            body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
+            body: ListView(padding: const EdgeInsets.fromLTRB(22, 0, 22, 32), children: [
               const SectionTitle('Alarms on this phone'),
               PhoneChecks(s),
               const SizedBox(height: 12),
-              Card(clipBehavior: Clip.antiAlias, child: ListTile(leading: const Icon(Icons.music_note), title: const Text('Alarm sound'), subtitle: Text(_sound ?? ''), trailing: const Icon(Icons.chevron_right), onTap: _pick)),
+              Lines([ListTile(title: const Text('Alarm sound'), subtitle: Text(_sound ?? ''), trailing: const Icon(Icons.chevron_right), onTap: _pick)]),
+              const SectionTitle('Appearance'),
+              ValueListenableBuilder(
+                valueListenable: s.theme,
+                builder: (context, theme, _) => SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: const [ButtonSegment(value: '', label: Text('Automatic')), ButtonSegment(value: 'light', label: Text('Light')), ButtonSegment(value: 'dark', label: Text('Dark'))],
+                  selected: {theme ?? ''}, onSelectionChanged: (choice) => s.setTheme(choice.single.isEmpty ? null : choice.single),
+                ),
+              ),
+              Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('Automatic follows your phone.', style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant))),
               const SectionTitle('Morning summary'),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: Column(children: [
+              Lines([
                   SwitchListTile(
-                    secondary: const Icon(Icons.wb_twilight), title: const Text('Show the day ahead'), subtitle: const Text('One notification each morning. Quiet on days with nothing planned.'),
+                    title: const Text('Show the day ahead'), subtitle: const Text('One notification each morning. Quiet on days with nothing planned.'),
                     value: _summary != 'off', onChanged: (on) => _setSummary(on ? summaryDefault : 'off'),
                   ),
-                  if (_summary != null && _summary != 'off') ListTile(leading: const Icon(Icons.schedule), title: const Text('Time'), trailing: Text(_summary!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)), onTap: _pickSummary),
-                ]),
-              ),
+                  if (_summary != null && _summary != 'off') ListTile(title: const Text('Time'), trailing: Text(_summary!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)), onTap: _pickSummary),
+              ]),
               const SectionTitle('Muse'),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: Column(children: [
+              Lines([
                   ListTile(
                     leading: Icon(s.state == SyncState.signedOut || s.state == SyncState.offline ? Icons.cloud_off : Icons.cloud_done_outlined),
                     title: Text(switch (s.state) { SyncState.offline => 'Muse can’t be reached', SyncState.signedOut => 'Signed out by Muse', SyncState.syncing => 'Updating…', _ => 'Up to date' }),
                     subtitle: Text([Uri.parse(s.api?.server ?? '').host, if (last != null) 'updated ${TimeOfDay.fromDateTime(last).format(context)}', if (s.waiting > 0) '${s.waiting} waiting to be sent'].join(' · ')),
                     trailing: s.state == SyncState.signedOut ? FilledButton.tonal(onPressed: () { Navigator.pop(context); widget.onSignIn(); }, child: const Text('Sign in')) : IconButton(tooltip: 'Update now', icon: const Icon(Icons.sync), onPressed: s.sync),
                   ),
-                ]),
-              ),
+              ]),
               const SectionTitle('On the web'),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Open Muse on the web'), subtitle: const Text('For research, the note graph, photo notes, chat, templates, and connecting ChatGPT, Claude or Gemini.'), onTap: () => Phone.call<bool>('openUrl', s.api?.server ?? '')),
-              ),
+              Lines([ListTile(trailing: const Icon(Icons.open_in_new), title: const Text('Open Muse on the web'), subtitle: const Text('For research, the note graph, photo notes, chat, templates, and connecting ChatGPT, Claude or Gemini.'), onTap: () => Phone.call<bool>('openUrl', s.api?.server ?? ''))]),
               const SizedBox(height: 24),
-              OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), foregroundColor: Theme.of(context).colorScheme.error), onPressed: _signOut, child: const Text('Sign out')),
+              OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), foregroundColor: Theme.of(context).colorScheme.onSurface, side: BorderSide(color: Theme.of(context).colorScheme.outline, width: 2)), onPressed: _signOut, child: const Text('Sign out')),
             ]),
           );
         },

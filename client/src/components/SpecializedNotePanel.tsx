@@ -26,12 +26,12 @@ import {
 
 export const SPECIALIZED_COLORS = [
   { id: 'blue', color: '#2563eb', name: 'Ocean' },
-  { id: 'purple', color: '#7c3aed', name: 'Lavender' },
+  { id: 'purple', color: '#0c5a45', name: 'Forest' },
   { id: 'emerald', color: '#059669', name: 'Emerald' },
   { id: 'amber', color: '#d97706', name: 'Amber' },
   { id: 'rose', color: '#e11d48', name: 'Rose' },
   { id: 'teal', color: '#0d9488', name: 'Teal' },
-  { id: 'indigo', color: '#4f46e5', name: 'Indigo' }
+  { id: 'indigo', color: '#475569', name: 'Slate' }
 ]
 
 const builtInOptions: { category: SpecializedCategory; title: string; description: string; icon: typeof CalendarDays }[] = [
@@ -251,22 +251,17 @@ export function SpecializedNotePanel({
                         <button
                           key={option.category}
                           className="template-card-btn"
-                          onClick={() => onCreate(option.category, undefined, isResearch && color === 'blue' ? 'emerald' : color)}
+                          onClick={() => onCreate(option.category, undefined, isResearch && color === 'blue' ? 'amber' : color)}
                         >
                           <div
                             className="template-icon-wrap"
-                            style={isResearch ? { background: 'rgba(5, 150, 105, 0.15)', color: '#059669' } : undefined}
+                            style={isResearch ? { background: 'var(--muse-research-soft)', color: 'var(--muse-research)' } : undefined}
                           >
                             <Icon size={18} />
                           </div>
                           <div className="template-info">
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                               <strong>{option.title}</strong>
-                              {isResearch && (
-                                <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: 'rgba(5, 150, 105, 0.15)', color: '#059669' }}>
-                                  Green
-                                </span>
-                              )}
                             </div>
                             <small>{option.description}</small>
                             {isResearch && onStartAiResearch && (
@@ -276,9 +271,9 @@ export function SpecializedNotePanel({
                                   style={{
                                     fontSize: 11,
                                     fontWeight: 600,
-                                    color: '#059669',
-                                    background: 'rgba(5, 150, 105, 0.1)',
-                                    border: '1px solid rgba(5, 150, 105, 0.25)',
+                                    color: 'var(--muse-research)',
+                                    background: 'var(--muse-research-soft)',
+                                    border: '1px solid var(--muse-research-soft)',
                                     borderRadius: 6,
                                     padding: '2px 8px',
                                     display: 'inline-flex',
@@ -321,7 +316,7 @@ export function SpecializedNotePanel({
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                               <strong>{tpl.title}</strong>
                               {tpl.syncWithCalendar && (
-                                <span style={{ fontSize: '10px', background: 'rgba(99, 102, 241, 0.15)', color: 'var(--accent, #6366f1)', padding: '1px 6px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                <span style={{ fontSize: '10px', background: 'rgba(14, 102, 74, 0.15)', color: 'var(--muse-key)', padding: '1px 6px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                                   <Calendar size={10} /> Calendar
                                 </span>
                               )}
@@ -483,7 +478,7 @@ export function SpecializedNotePanel({
                     type="checkbox"
                     checked={syncWithCalendar}
                     onChange={e => setSyncWithCalendar(e.target.checked)}
-                    style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--accent, #6366f1)' }}
+                    style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--accent, #0e664a)' }}
                   />
                   <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Calendar size={15} style={{ opacity: 0.8 }} />

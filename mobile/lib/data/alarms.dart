@@ -97,7 +97,7 @@ class Alarms {
     if (!ring) {
       return NotificationDetails(
           android: AndroidNotificationDetails('reminders', 'Reminders',
-              channelDescription: 'Reminders that notify once', importance: Importance.high, priority: Priority.high, category: AndroidNotificationCategory.reminder, color: const Color(0xFF7C3AED), actions: actions));
+              channelDescription: 'Reminders that notify once', importance: Importance.high, priority: Priority.high, category: AndroidNotificationCategory.reminder, color: const Color(0xFF0C5A45), actions: actions));
     }
     // A channel's sound cannot change once created, so each sound gets its own.
     final sound = await db.get('sound') ?? 'content://settings/system/alarm_alert';
@@ -111,13 +111,13 @@ class Alarms {
       vibrationPattern: Int64List.fromList([0, 600, 400, 600, 400]),
       fullScreenIntent: true, visibility: NotificationVisibility.public, ongoing: true, autoCancel: false,
       timeoutAfter: 15 * 60 * 1000, // like a clock, it gives up after a while
-      color: const Color(0xFF7C3AED), actions: actions,
+      color: const Color(0xFFD3124A), actions: actions,
     ));
   }
 
   static NotificationDetails _summaryDetails(Summary s) => NotificationDetails(
       android: AndroidNotificationDetails('summary', 'Morning summary',
-          channelDescription: 'What the day holds, once each morning', category: AndroidNotificationCategory.reminder, color: const Color(0xFF7C3AED), styleInformation: BigTextStyleInformation(s.lines.join('\n'))));
+          channelDescription: 'What the day holds, once each morning', category: AndroidNotificationCategory.reminder, color: const Color(0xFF0C5A45), styleInformation: BigTextStyleInformation(s.lines.join('\n'))));
 
   Future<void> _set(int id, String title, String body, DateTime at, bool ring, String payload, {EntryType? type, NotificationDetails? details}) async {
     final exact = await _android?.canScheduleExactNotifications() ?? false;
