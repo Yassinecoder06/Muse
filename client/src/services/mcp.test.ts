@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  MCP_CLIENTS,
   ALL_SCOPES,
   DEFAULT_SCOPES,
   buildChatGptSnippet,
@@ -130,4 +131,13 @@ test('snippet builders generate valid instructions and configurations', () => {
   const geminiParsed = JSON.parse(geminiSnippet)
   assert.equal(geminiParsed.mcpServers.muse.httpUrl, SAMPLE_URL)
   assert.equal(geminiParsed.mcpServers.muse.headers.Authorization, 'Bearer token_xyz')
+})
+
+test('every client has its own id, a place to put the snippet, and the address in it', () => {
+  assert.equal(new Set(MCP_CLIENTS.map(client => client.id)).size, MCP_CLIENTS.length)
+  for (const client of MCP_CLIENTS) {
+    const snippet = client.snippet(SAMPLE_URL)
+    assert.ok(snippet.includes(SAMPLE_URL) && client.where, client.name)
+    if (snippet.startsWith('{')) assert.doesNotThrow(() => JSON.parse(snippet), client.name)
+  }
 })
