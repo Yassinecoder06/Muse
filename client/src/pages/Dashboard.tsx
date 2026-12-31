@@ -1,9 +1,25 @@
-import { Archive, BarChart3, Bot, Calendar, Check, CheckSquare, FileText, FolderOpen, Globe, Layers3, Moon, PanelLeft, Plus, RotateCcw, Search, Settings, Sparkles, Star, Sun, Trash2, Waypoints, X } from 'lucide-react'
+import { Archive, BarChart3, Bot, Calendar, Check, CheckSquare, FileText, FolderOpen, Globe, Layers3, Moon, PanelLeft, PenTool, Plus, RotateCcw, Search, Settings, Sparkles, Star, Sun, Trash2, Waypoints, X } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
+import { api } from '../services/api'
+import { itemPath } from '../services/items'
+import { ItemRow } from '../components/ItemPicker'
 import type { Note, NoteInput } from '../types'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { newReflection, reflectionAnswers, reflectionOfWeek, weekKey } from '../services/reflection'
+
+/** What the words alone do not find: matches by meaning, and boards, tasks and events. */
+function AlsoFound({ query, shown }: { query: string; shown: Note[] }) {
+  const navigate = useNavigate()
+  const [asked, setAsked] = useState(query)
+  useEffect(() => { const timer = setTimeout(() => setAsked(query), 300); return () => clearTimeout(timer) }, [query])
+  const { data = [] } = useQuery({ queryKey: ['search-all', asked], queryFn: () => api.searchAll(asked), enabled: asked.length > 1, placeholderData: old => old })
+  const more = data.filter(hit => !shown.some(note => note.id === hit.id)).slice(0, 9)
+  if (!more.length) return null
+  return <section className="also-found" aria-label="Also found"><h3>Also found</h3><div className="links-list">{more.map(hit => <div key={hit.kind + hit.id} className="link-chip"><button className="link-open" title={hit.snippet || hit.title} onClick={() => navigate(itemPath(hit))}><ItemRow item={hit}/></button></div>)}</div></section>
+}
 
 type Counts = { all: number; favorites: number; archive: number; trash: number }
 
@@ -26,6 +42,7 @@ export function Dashboard({
   graph,
   calendar,
   tasks,
+  boards,
   analytics,
   settings,
   userEmail,
@@ -54,6 +71,7 @@ export function Dashboard({
   graph: () => void
   calendar: () => void
   tasks: () => void
+  boards: () => void
   analytics: () => void
   settings: () => void
   userEmail: string
@@ -155,6 +173,7 @@ export function Dashboard({
           <button title="AI Assistant" onClick={ask}><Bot size={17}/><span> AI Assistant</span></button>
           <button title="Calendar" onClick={calendar}><Calendar size={17}/><span> Calendar</span></button>
           <button title="Tasks" onClick={tasks}><CheckSquare size={17}/><span> Tasks</span></button>
+          <button title="Boards" onClick={boards}><PenTool size={17}/><span> Boards</span></button>
           <button title="Analytics" onClick={analytics}><BarChart3 size={17}/><span> Analytics</span></button>
         </div>
         <div className="sidebar-footer">
@@ -247,6 +266,8 @@ export function Dashboard({
               </div>
             )}
           </div>
+
+          {query.trim().length > 1 && scope === 'all' && <AlsoFound query={query.trim()} shown={visible}/>}
 
           {visible.length ? (
             <div className="note-grid">

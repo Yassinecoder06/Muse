@@ -16,9 +16,10 @@ import { evaluateMath } from './calculator.service.js'
 import { executeInSandbox } from './sandbox.service.js'
 import { generateOrEditImage, type ImageAttachment } from './image-generation.service.js'
 import { settings } from './settings.repository.js'
+import { executeWorkspaceTool, isWorkspaceTool, workspaceToolDeclarations } from './workspace-tools.js'
 
 export interface AgentActionCard {
-  type: 'note' | 'note_updated' | 'task' | 'task_updated' | 'event' | 'memory' | 'template' | 'specialized_note' | 'item_deleted' | 'confirm_required' | 'generated_image'
+  type: 'note' | 'note_updated' | 'task' | 'task_updated' | 'event' | 'memory' | 'template' | 'specialized_note' | 'item_deleted' | 'confirm_required' | 'generated_image' | 'board'
   id?: string
   title?: string
   contentSnippet?: string
@@ -464,7 +465,8 @@ export const agentToolDeclarations = [
       },
       required: ['prompt']
     }
-  }
+  },
+  ...workspaceToolDeclarations
 ]
 
 // Resolve natural or ISO dates into reliable ISO strings
@@ -513,7 +515,7 @@ function resolveDueDate(input: string | undefined, zone: string): string | null 
 // because a trashed note can be restored.
 export const CONFIRMATION_REQUIRED_TOOLS = new Set([
   'permanently_delete_note', 'empty_trash', 'delete_task', 'delete_calendar_event',
-  'delete_memory', 'delete_specialized_template', 'delete_chat_session'
+  'delete_memory', 'delete_specialized_template', 'delete_chat_session', 'delete_board'
 ])
 
 // Finds the one note a title phrase refers to. Exact title wins; otherwise a
@@ -614,11 +616,12 @@ export async function executeAgentTool(
   userId: string,
   name: string,
   args: Record<string, any>,
-  options: { confirmed?: boolean; timezone?: string } = {}
+  options: { confirmed?: boolean; timezone?: string; scopes?: readonly string[] } = {}
 ): Promise<ToolExecutionResult> {
   const zone = options.timezone || 'UTC'
   const today = localDateString(zone)
   try {
+    if (isWorkspaceTool(name)) return await executeWorkspaceTool(userId, name, args, { zone, confirmed: options.confirmed, scopes: options.scopes, confirm: target => confirmationRequest(userId, name, args, target) })
     switch (name) {
       case 'create_note': {
         let title = String(args.title || '').trim()
@@ -634,11 +637,7 @@ export async function executeAgentTool(
           }
         }
         const created = await notes.create(userId, { title, content, tags }, 'note')
-        try {
-          await vectors.upsertVector(created)
-        } catch (err) {
-          console.warn('[AgentTools] Note vector indexing failed (continuing):', err)
-        }
+        vectors.wake()
         return {
           toolName: name,
           args,
@@ -672,9 +671,7 @@ export async function executeAgentTool(
           title: typeof args.title === 'string' ? args.title : current.title,
           content: updatedContent
         })
-        try {
-          await vectors.upsertVector(updated)
-        } catch {}
+        vectors.wake()
         return {
           toolName: name,
           args,
@@ -1306,11 +1303,7 @@ export async function executeAgentTool(
         }
 
         const created = await notes.create(userId, noteInput, 'specialized')
-        try {
-          await vectors.upsertVector(created)
-        } catch (err) {
-          console.warn('[Agent Tools] Vector upsert failed for specialized note:', err)
-        }
+        vectors.wake()
 
         if (syncWithCalendar) {
           try {
@@ -1442,7 +1435,6 @@ export async function executeAgentTool(
 
         if (!options.confirmed) return confirmationRequest(userId, name, args, { id: targetId, title: targetTitle, itemType: 'Note', status: 'Permanently delete' })
         await notes.deletePermanently(userId, targetId)
-        void vectors.deleteVector(targetId, userId)
 
         return {
           toolName: name,
@@ -1472,7 +1464,6 @@ export async function executeAgentTool(
 
         if (!options.confirmed) return confirmationRequest(userId, name, args, { title: `${ids.length} note${ids.length === 1 ? '' : 's'} in trash`, itemType: 'Trash', status: 'Permanently delete' })
         await notes.deleteMany(userId, ids)
-        void vectors.deleteVectors(ids, userId)
 
         return {
           toolName: name,

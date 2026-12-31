@@ -1,5 +1,8 @@
 import { vectors } from './vector.service.js'
 import { notes } from './note.repository.js'
+import { boards } from './boards/repository.js'
+import { describeItems, links, type ItemRef } from './link.service.js'
+import { LOCAL_MODEL } from './providers/local-embedding.js'
 
 export type GraphNode = {
   id: string
@@ -11,12 +14,15 @@ export type GraphNode = {
   favorite: boolean
   archived: boolean
   word_count: number
+  /** Tasks, events and days: when they are. */
+  when?: string | null
 }
-export type GraphEdge = { source: string; target: string; strength: number; reason: 'similar' | 'tag' | 'both' }
+export type GraphEdge = { source: string; target: string; strength: number; reason: 'similar' | 'tag' | 'both' | 'link' }
 export type GraphData = { nodes: GraphNode[]; edges: GraphEdge[] }
 
 // The graph is derived, never stored: edges come from the note embeddings that
-// already stored for search (cosine similarity between notes) plus shared tags.
+// already stored for search (cosine similarity between notes), shared tags and
+// the links people and agents made, which also bring in boards, tasks and events.
 // This keeps it in sync with the RAG pipeline — the same vectors that power
 // "Ask my notes" define which dots connect here.
 const SIMILARITY_THRESHOLD = 0.72
@@ -33,14 +39,14 @@ function cosine(a: number[], b: number[]) {
   return dot / (Math.sqrt(na) * Math.sqrt(nb))
 }
 
-export async function graph(userId: string, minSimilarity?: number): Promise<GraphData> {
+export async function graph(userId: string, minSimilarity?: number, zone = 'UTC'): Promise<GraphData> {
   // Clamped and rounded so arbitrary query values cannot grow the cache.
   const requested = typeof minSimilarity === 'number' && Number.isFinite(minSimilarity) ? minSimilarity : SIMILARITY_THRESHOLD
   const threshold = Math.round(Math.min(0.99, Math.max(0.55, requested)) * 100) / 100
   const cacheKey = `${userId}:${threshold}`
   const cached = cache.get(cacheKey)
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.data
-  const list = await notes.list(userId, 'all')
+  const [list, boardList, joined] = await Promise.all([notes.list(userId, 'all'), boards.list(userId), links.all(userId)])
   const selected = list.slice(0, MAX_NODES)
   const nodes: GraphNode[] = selected.map(note => {
     const plain = note.content ? note.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : ''
@@ -60,6 +66,8 @@ export async function graph(userId: string, minSimilarity?: number): Promise<Gra
   const edges = new Map<string, GraphEdge>()
   if (nodes.length > 1) {
     const noteVectors = await vectors.all(userId)
+    // Muse's own model scores related texts near 0.5 where others say 0.75.
+    const own = await vectors.collectionFor(userId) === LOCAL_MODEL
     const pairKey = (a: string, b: string) => a < b ? `${a}|${b}` : `${b}|${a}`
     // Similarity edges from the stored note vectors.
     for (let i = 0; i < nodes.length; i++) {
@@ -69,7 +77,7 @@ export async function graph(userId: string, minSimilarity?: number): Promise<Gra
       for (let j = i + 1; j < nodes.length; j++) {
         const b = noteVectors.get(nodes[j].id)
         if (!b) continue
-        const score = cosine(a, b)
+        const score = own ? (1 + cosine(a, b)) / 2 : cosine(a, b)
         if (score >= threshold) candidates.push({ other: nodes[j], score })
       }
       candidates.sort((x, y) => y.score - x.score)
@@ -92,7 +100,20 @@ export async function graph(userId: string, minSimilarity?: number): Promise<Gra
       }
     }
   }
-  const data = { nodes, edges: [...edges.values()] }
+  // Everything linked by hand, by a card on a board, or by an agent.
+  const known = new Set(nodes.map(node => node.id))
+  const others = [...boardList.map((board): ItemRef => ({ kind: 'board', id: board.id })), ...joined.flatMap(({ a, b }) => [a, b]).filter(ref => ref.kind !== 'note')].slice(0, MAX_NODES * 2)
+  for (const item of (await describeItems(userId, others, zone)).values()) {
+    const board = item.kind === 'board' ? boardList.find(candidate => candidate.id === item.id) : null
+    if (item.kind === 'board' && !board) continue
+    const changed = board?.updated_at ?? (item.when ? new Date(item.when).toISOString() : new Date().toISOString())
+    nodes.push({ id: item.id, title: item.title, kind: item.kind, tags: [], updated_at: changed, created_at: board?.created_at ?? changed, favorite: false, archived: false, word_count: 0, when: item.when })
+    known.add(item.id)
+  }
+  const manual = new Map<string, GraphEdge>()
+  for (const { a, b } of joined) if (known.has(a.id) && known.has(b.id)) manual.set([a.id, b.id].sort().join('|'), { source: a.id, target: b.id, strength: 1, reason: 'link' })
+  for (const key of manual.keys()) edges.delete(key)
+  const data = { nodes, edges: [...manual.values(), ...edges.values()] }
   cache.set(cacheKey, { at: Date.now(), data })
   return data
 }

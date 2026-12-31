@@ -15,7 +15,17 @@ https://muse-mcp.example.com/mcp
 
 `muse-mcp` is implemented over Streamable HTTP (`POST`, `GET`, `DELETE /mcp`) using `@modelcontextprotocol/sdk`. It provides:
 
-- **Tools**: Shared tool registry covering notes (`search_notes`, `read_note`, `create_note`, `update_note`, `trash_note`), tasks (`list_tasks`, `create_tasks`, `update_task`, `delete_task`), calendar (`list_calendar_events`, `create_calendar_event`, `update_calendar_event`), memory (`get_memories`, `save_memory`), templates, calculation, and asynchronous jobs (`start_research`, `generate_image`, `get_job_status`).
+- **Tools**: Shared tool registry covering notes (`search_notes`, `read_note`, `create_note`, `update_note`, `trash_note`), tasks (`list_tasks`, `create_tasks`, `update_task`, `delete_task`), boards (`create_board`, `draw_on_board`, `read_board`, `list_boards`, `delete_board`), links (`link_items`, `get_links`, `unlink_items`), search over everything (`search_everything`), calendar (`list_calendar_events`, `create_calendar_event`, `update_calendar_event`), memory (`get_memories`, `save_memory`), templates, calculation, and asynchronous jobs (`start_research`, `generate_image`, `get_job_status`).
+- **Boards**: an agent draws the way a person does. It names its shapes and joins them with arrows; without positions Muse lays them out. A board that is open in the browser shows each change within two seconds. Boards and links use the `notes:read` and `notes:write` permissions; tasks, events and days only appear if the connection also has `tasks` or `calendar`. `delete_board` keeps an undo snapshot.
+
+  ```json
+  { "title": "How Muse fits together",
+    "shapes": [
+      { "type": "rectangle", "id": "web", "text": "Web app" },
+      { "type": "rectangle", "id": "api", "text": "API", "fill": "green" },
+      { "type": "arrow", "from": "web", "to": "api", "text": "HTTPS" },
+      { "type": "card", "item": { "kind": "note", "id": "<note id>" } } ] }
+  ```
 - **Resources**: Direct URI access to your workspace data:
   - `muse://notes/{id}` — Content and metadata of a specific note
   - `muse://notes/recent` — Recently modified notes

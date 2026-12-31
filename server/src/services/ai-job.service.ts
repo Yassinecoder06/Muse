@@ -106,11 +106,10 @@ async function process(job: AiJob) {
         }
       }
     }, 'specialized')
-    await vectors.upsertVector(created)
     await reportRepository.save(created.id, job.id, job.user_id, { reportType: generated.plan.report_type, objective: generated.plan.objective, audience: generated.plan.target_audience, instructions: job.payload?.instructions || '', outputFormat: generated.outputFormat, plan: generated.plan, quality: generated.quality, revisions: generated.revisions })
     result = { noteId: created.id, title: generated.title, sources: generated.sources.map(({ title: sourceTitle, url }) => ({ title: sourceTitle, url })), stages: completedStages, documentCount: documents.length, quality: generated.quality, outputFormat: generated.outputFormat }
   }
-  if (note) await vectors.upsertVector(await notes.get(job.user_id, note.id))
+  vectors.wake() // index what changed
   return result
 }
 

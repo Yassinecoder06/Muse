@@ -28,6 +28,8 @@ export interface ToolContext {
   userId: string
   timezone: string
   confirmed?: boolean
+  /** What an MCP connection may see; absent for Bip. */
+  scopes?: readonly string[]
 }
 
 export interface MuseTool {

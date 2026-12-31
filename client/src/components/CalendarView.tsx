@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Bell, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, MapPin, Plus, Repeat, Sparkles, Trash2, FileText, X } from 'lucide-react'
 import { api } from '../services/api'
 import type { CalendarEvent } from '../types'
 import { RingToggle } from './ReminderPicker'
 import { REMINDER_PRESETS, describeMinutes, describeReminder } from '../services/reminders'
 import { ConfirmModal } from './ConfirmModal'
+import { LinksPanel } from './LinksPanel'
 import { RepeatPicker } from './RepeatPicker'
 
 const NO_REMINDER = 'none'
@@ -58,6 +59,12 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
   const queryClient = useQueryClient()
   const [currentDate, setCurrentDate] = useState(() => new Date())
   const [selectedDate, setSelectedDate] = useState(() => new Date())
+  // A link to a day or an event opens that day.
+  const [params] = useSearchParams()
+  useEffect(() => {
+    const day = params.get('day'), date = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T12:00:00`) : null
+    if (date && !isNaN(date.getTime())) { setCurrentDate(date); setSelectedDate(date) }
+  }, [params])
   const [prompt, setPrompt] = useState('')
   const [quickAddError, setQuickAddError] = useState('')
   const [manualModal, setManualModal] = useState(false)
@@ -319,6 +326,8 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
             </button>
           </header>
 
+          <LinksPanel compact of={{ kind: 'day', id: selectedDateKey }} />
+
           <div className="agenda-events-list">
             {isLoading ? (
               <p className="agenda-empty">Loading events…</p>
@@ -334,7 +343,7 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
                 const endTimeStr = event.end_time ? new Date(event.end_time).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : null
 
                 return (
-                  <article key={event.id} className="agenda-event-card">
+                  <article key={event.id} className={`agenda-event-card${event.id === params.get('event') ? ' task-found' : ''}`}>
                     <div className="agenda-card-top">
                       <div className="event-time">
                         <Clock size={14} />
@@ -369,15 +378,9 @@ export function CalendarView({ onBack }: { onBack: () => void }) {
                     {event.reminder_at && <RingToggle checked={Boolean(event.reminder_ring)} disabled={saveReminder.isPending} onChange={ring => saveReminder.mutate({ id: event.id, patch: { reminder_ring: ring } })} />}
                     {saveReminder.isError && saveReminder.variables?.id === event.id && <p className="nl-error" role="alert">{saveReminder.error instanceof Error ? saveReminder.error.message : 'This was not saved. Try again.'}</p>}
 
+                    <LinksPanel compact of={{ kind: 'event', id: event.id }} text={event.title}/>
                     <div className="agenda-card-footer">
-                      {event.note_id ? (
-                        <button
-                          className="linked-note-btn"
-                          onClick={() => navigate(`/note/${event.note_id}`)}
-                        >
-                          <FileText size={13} /> View Linked Note
-                        </button>
-                      ) : (
+                      {!event.note_id && (
                         <button
                           className="create-scratchpad-btn"
                           onClick={() => createEventScratchpad(event)}

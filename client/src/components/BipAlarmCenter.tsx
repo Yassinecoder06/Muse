@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
 import { robotAudio } from '../services/robot-audio.service'
 import { alarmsFrom, countdownLabel, snoozePatch, type Alarm } from '../services/reminders'
+import { itemPath } from '../services/items'
+import { linksKey } from './LinksPanel'
+import { ItemIcon } from './ItemPicker'
 import { BirdFigure } from './RobotCompanion/BirdFigure'
 
 const FIRED_KEY = 'muse-fired-reminders'
@@ -134,6 +138,7 @@ export function BipAlarmCenter() {
           <h2>{task.text}</h2>
           <p className="bip-alarm-line">{BIP_LINES[task.text.length % BIP_LINES.length]}</p>
           <div className="bip-alarm-countdown">{countdownLabel(task.due, now)}</div>
+          <AlarmLinks alarm={task} onOpen={() => dismiss(task.id)} />
           <div className="bip-alarm-actions">
             {task.kind === 'task' && <button type="button" className="bip-alarm-done" onClick={() => void complete(task)}><Check size={16} /> Done</button>}
             <button type="button" onClick={() => void snooze(task, 5)}>Snooze 5 min</button>
@@ -144,4 +149,13 @@ export function BipAlarmCenter() {
       ))}
     </div>
   )
+}
+
+/** What the alarm is about: opens the linked note, board or event. */
+function AlarmLinks({ alarm, onOpen }: { alarm: Alarm; onOpen: () => void }) {
+  const navigate = useNavigate()
+  const ref = { kind: alarm.kind, id: alarm.id }
+  const { data: links = [] } = useQuery({ queryKey: linksKey(ref), queryFn: () => api.listLinks(ref) })
+  if (!links.length) return null
+  return <div className="alarm-links">{links.slice(0, 4).map(link => <button key={link.id} type="button" onClick={() => { onOpen(); navigate(itemPath(link.item, link.element_id)) }}><ItemIcon item={link.item} size={14} /> {link.item.title}</button>)}</div>
 }

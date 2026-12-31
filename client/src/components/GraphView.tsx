@@ -5,6 +5,7 @@ import { ArrowLeft, Maximize2, Plus, SlidersHorizontal, Waypoints, X } from 'luc
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../services/api'
+import { itemPath } from '../services/items'
 import type { GraphData, GraphEdge, GraphNode } from '../types'
 import {
   DEFAULT_GRAPH_FILTERS,
@@ -287,6 +288,7 @@ export function GraphView({ onBack, create }: { onBack: () => void; create: () =
       }
 
       if (!active) return 'rgba(113, 133, 127,0.06)'
+      if (link.reason === 'link') return 'rgba(138,99,210,0.75)'
       if (link.reason === 'tag') return 'rgba(196,136,42,0.65)'
       if (link.reason === 'both') return 'rgba(14, 106, 77,0.65)'
       return 'rgba(14, 106, 77,0.4)'
@@ -507,6 +509,18 @@ export function GraphView({ onBack, create }: { onBack: () => void; create: () =
                 <i style={{ background: '#c98a1b' }} /> Research
               </span>
               <span>
+                <i style={{ background: '#8a63d2' }} /> Board
+              </span>
+              <span>
+                <i style={{ background: '#5b8fd0' }} /> Task
+              </span>
+              <span>
+                <i style={{ background: '#d0722b' }} /> Event
+              </span>
+              <span>
+                <i className="edge" style={{ background: '#8a63d2' }} /> Linked
+              </span>
+              <span>
                 <i className="edge similar" /> Similar meaning
               </span>
               <span>
@@ -558,7 +572,10 @@ export function GraphView({ onBack, create }: { onBack: () => void; create: () =
           <GraphSidePanel
             nodeId={selected}
             onClose={() => setSelected(null)}
-            onOpenNote={id => navigate(`/note/${id}`)}
+            onOpenNote={id => {
+              const node = allNodesMap.get(id), kind = node?.kind
+              navigate(itemPath({ kind: kind === 'board' || kind === 'task' || kind === 'event' || kind === 'day' ? kind : 'note', id, when: node?.when }))
+            }}
             onSelectLinkedNode={handleSelectLinkedNode}
             graphData={rawData || { nodes: [], edges: [] }}
             allNodesMap={allNodesMap}

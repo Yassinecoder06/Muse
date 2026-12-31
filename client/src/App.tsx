@@ -25,6 +25,8 @@ const TasksView = lazy(() => import('./components/TasksView').then(m => ({ defau
 const AnalyticsView = lazy(() => import('./components/AnalyticsView').then(m => ({ default: m.AnalyticsView })))
 const AssistantWorkspace = lazy(() => import('./components/AssistantWorkspace').then(m => ({ default: m.AssistantWorkspace })))
 const GraphView = lazy(() => import('./components/GraphView').then(m => ({ default: m.GraphView })))
+const BoardsPage = lazy(() => import('./pages/BoardsPage'))
+const BoardPage = lazy(() => import('./pages/BoardPage'))
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then(m => ({ default: m.SettingsPage })))
 
 function MuseApp() {
@@ -250,6 +252,7 @@ function MuseApp() {
     graph={() => navigate('/graph')}
     calendar={() => navigate('/calendar')}
     tasks={() => navigate('/tasks')}
+    boards={() => navigate('/boards')}
     analytics={() => navigate('/analytics')}
     settings={() => navigate('/settings')}
     userEmail=""
@@ -269,6 +272,8 @@ function MuseApp() {
         <Route path="/graph" element={<GraphView onBack={() => navigate('/')} create={() => create.mutate()}/>}/>
         <Route path="/calendar" element={<CalendarView onBack={() => navigate('/')}/>}/>
         <Route path="/tasks" element={<TasksView onBack={() => navigate('/')}/>}/>
+        <Route path="/boards" element={<BoardsPage onToast={setToast}/>}/>
+        <Route path="/board/:id" element={<BoardPage onToast={setToast}/>}/>
         <Route path="/analytics" element={<AnalyticsView onBack={() => navigate('/')} onOpenNote={id => navigate(`/note/${id}`)} onOpenTasks={() => navigate('/tasks')}/>}/>
         <Route path="/assistant" element={<AssistantWorkspace onBack={() => navigate('/')} onCreateNote={input => create.mutate(input)} onNavigate={path => navigate(path)}/>}/>
         <Route path="/settings/:section?" element={<SettingsPage
@@ -285,7 +290,7 @@ function MuseApp() {
         <Route path="*" element={dashboard}/>
       </Routes></Suspense>
     )}
-    <CommandPalette open={command} close={() => setCommand(false)} create={() => create.mutate()} ask={() => navigate('/assistant')} theme={() => fadeTheme(() => setDark(value => !value))}/>
+    <CommandPalette close={() => setCommand(false)} create={() => create.mutate()} ask={() => navigate('/assistant')} theme={() => fadeTheme(() => setDark(value => !value))} board={() => void api.createBoard().then(board => { void queryClient.invalidateQueries({ queryKey: ['boards'] }); navigate(`/board/${board.id}`) }, () => setToast('Could not create a board.'))} open={command} go={navigate}/>
     {ask && <ChatPanel mode="search" onClose={() => setAsk(false)} onCreateNote={input => create.mutate(input)}/>}
     {research && <ResearchPanel onClose={() => setResearch(false)} onDone={id => { setResearch(false); if (id) { queryClient.invalidateQueries({ queryKey: ['notes'] }); navigate(`/note/${id}`) } }}/>}
     <Toast message={toastState?.message || ''} action={toastState?.action} onClose={() => setToastState(null)}/>

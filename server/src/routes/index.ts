@@ -13,9 +13,11 @@ import * as templates from '../controllers/templates.controller.js'
 import * as providers from '../controllers/ai-providers.controller.js'
 import * as ownerAuth from '../controllers/owner.controller.js'
 import * as phone from '../controllers/phone.controller.js'
+import * as boards from '../controllers/boards.controller.js'
 import * as analytics from '../controllers/analytics.controller.js'
 import { requireAuth } from '../middleware/auth.js'
-import { apiLimiter, loginLimiter } from '../middleware/rate-limit.js'
+import { apiLimiter, boardLimiter, loginLimiter } from '../middleware/rate-limit.js'
+import { requestTimezone } from '../utils/timezone.js'
 import { graph } from '../services/graph.service.js'
 import { mcpApiRouter } from '../mcp-auth/routes.js'
 import { rememberTimezone } from '../mcp-auth/index.js'
@@ -34,6 +36,9 @@ router.post('/auth/passkeys/authentication/verify', loginLimiter, vault.verifyAu
 router.delete('/auth/session', vault.logout)
 
 router.use(requireAuth)
+// Drawing on an open board, before the shared limit.
+router.get('/boards/:id', boardLimiter, boards.getBoard)
+router.patch('/boards/:id/scene', boardLimiter, boards.patchBoard)
 router.use(apiLimiter)
 router.use((req, _res, next) => { void rememberTimezone(req.userId!, req.get('x-muse-timezone')); next() })
 router.use('/mcp', mcpApiRouter)
@@ -52,7 +57,7 @@ router.delete('/auth/passkeys/:id', vault.revokePasskey)
 
 // Graph & Notes
 router.get('/analytics/activity', analytics.activity)
-router.get('/graph', async (req, res, next) => { try { const raw = req.query.minSimilarity; const minSimilarity = raw !== undefined ? Number(raw) : undefined; res.json(await graph(req.userId!, minSimilarity)) } catch (error) { next(error) } })
+router.get('/graph', async (req, res, next) => { try { const raw = req.query.minSimilarity; const minSimilarity = raw !== undefined ? Number(raw) : undefined; res.json(await graph(req.userId!, minSimilarity, requestTimezone(req))) } catch (error) { next(error) } })
 router.delete('/notes/bulk', notes.bulkDeleteNotes).post('/notes/bulk-restore', notes.bulkRestoreNotes).post('/notes/bulk-trash', notes.bulkTrashNotes)
 router.delete('/notes/trash', notes.emptyTrash)
 router.get('/notes/search', notes.searchNotes)
@@ -61,6 +66,14 @@ router.get('/notes/:id', notes.getNote).put('/notes/:id', notes.updateNote).dele
 router.post('/notes/:id/restore', notes.restoreNote).delete('/notes/:id/permanent', notes.deleteNotePermanently)
 router.delete('/notes/:id/summary', notes.clearSummary).delete('/notes/:id/tasks', notes.clearTasks)
 router.post('/notes/:id/organize', notes.organizeNote)
+
+// Boards, links between items, and search over everything
+router.get('/boards', boards.listBoards).post('/boards', boards.createBoard)
+router.put('/boards/:id', boards.renameBoard).delete('/boards/:id', boards.trashBoard)
+router.post('/boards/:id/restore', boards.restoreBoard).delete('/boards/:id/permanent', boards.deleteBoard)
+router.get('/links', boards.listLinks).post('/links', boards.addLink).delete('/links/:id', boards.removeLink)
+router.post('/items', boards.readItems)
+router.get('/search', boards.searchAll)
 
 // Calendar routes
 router.get('/calendar/events', calendar.listEvents)

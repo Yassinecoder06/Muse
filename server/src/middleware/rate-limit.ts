@@ -14,6 +14,13 @@ export const apiLimiter = rateLimit({
   keyGenerator, message: { error: 'Too many requests, slow down.' }
 })
 
+// An open board asks for changes and saves strokes all the time. With its own
+// budget, drawing cannot use up the one of the rest of the app.
+export const boardLimiter = rateLimit({
+  windowMs: 60_000, limit: 600, standardHeaders: 'draft-8', legacyHeaders: false,
+  keyGenerator, message: { error: 'Too many requests, slow down.' }
+})
+
 export const uploadLimiter = rateLimit({
   windowMs: 15 * 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false,
   keyGenerator, message: { error: 'Upload limit reached. Try again in a few minutes.' }

@@ -26,8 +26,10 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
 - **Capture first, organize later**: notes save instantly; a background worker adds titles, tags, summaries and search vectors afterwards.
 - **Rich editor**: headings, lists, quotes, code, pasted images (stored in Postgres), read/edit modes, keyboard shortcuts and a command palette (`Ctrl/⌘ K`, `Ctrl/⌘ M`).
 - **AI writing tools**: summarize, extract tasks, generate titles and tags, and rewrite (improve, professional, friendly, shorter, longer, grammar). Images survive rewrites untouched.
-- **Search by words and by meaning**: keyword search plus semantic search over your notes, and "Ask my notes" / "Ask this note" answers grounded in your own writing.
-- **Knowledge graph**: every note is a node linked to similar notes (by embeddings) and shared tags.
+- **Search by words and by meaning**: `Ctrl/⌘ K` finds notes, boards, tasks and events, also across languages. The search model is built in and runs on your own server, so it needs no key and no provider, and "Ask my notes" / "Ask this note" answers grounded in your own writing.
+- **Knowledge graph**: notes, boards, tasks and events as nodes, joined by the links you make, by similar meaning and by shared tags.
+- **Boards**: hand-drawn whiteboards with shapes, arrows that hold on to them, pen, text, sticky notes and pictures, plus live cards of your notes, tasks and events. Snapping, grouping, undo, PNG export, light and dark. Bip and your connected AI apps draw on the same board while you watch.
+- **Everything connects**: link a note, a board, one shape on a board, a task, an alarm, an event or a calendar day to any other. Both sides show the link, and an alarm shows what it is about when it rings.
 - **Specialized notes & templates**: Gym workout, Daily plan & reflection, Expense & decision, plus your own templates with custom fields, accent colors and optional calendar sync.
 - **Research reports**: multi-stage web + document research with uploaded PDF/DOCX/TXT sources (security-scanned for macro and prompt-injection patterns), quality checks, and export to HTML, PDF or DOCX.
 - **KaTeX math**: `$$…$$` and `$…$` formulas render cleanly.
@@ -260,11 +262,11 @@ references) — in both light and dark themes, and preserved in PDF/DOCX exports
 
 Open **Settings → AI providers**:
 
-1. **Add provider**: for a model on your own machine choose **Local or custom server** and paste its address: llama.cpp `http://localhost:8080/v1`, LM Studio `http://localhost:1234/v1`, vLLM `http://localhost:8000/v1`, Ollama `http://localhost:11434/v1`, or the address Unsloth prints when it starts. Add a key only if the server asks for one. The same option takes cloud APIs such as Groq `https://api.groq.com/openai/v1` or OpenRouter `https://openrouter.ai/api/v1`; Google Gemini, OpenAI, Anthropic (Claude) and Ollama have their own entries. Keys are stored in Supabase Vault and only their last 4 characters are ever shown.
+1. **Add provider**: for a model on your own machine choose it under **On your own computer**; change the address if yours differs: llama.cpp `http://localhost:8080/v1`, LM Studio `http://localhost:1234/v1`, vLLM `http://localhost:8000/v1`, Ollama `http://localhost:11434/v1`, or the address Unsloth prints when it starts. Add a key only if the server asks for one. Popular cloud services are in the same list with their address filled in; **Other server** takes any other OpenAI-compatible API. Keys are stored encrypted and only their last 4 characters are ever shown.
 2. **Fetch models**: Muse asks every provider which models your key can use and sorts them into chat, embedding, text-to-speech and speech-to-text. A rejected key shows an error on that provider's card.
 3. **Which model does what**: choose a chat model and its fallbacks (tried in order), an embedding model, a read-aloud model and voice, and a dictation model, then **Save choices**. Each has a **Test** button.
 
-Leaving the chat model empty uses Gemini if you added its key; without an embedding model, search matches keywords instead of meaning. If your chosen chat models all fail and a Gemini key is saved, Muse falls back to Gemini; remove that key to stay fully local. Changing the embedding model rebuilds your search index in the background; each embedding model has its own Qdrant collection, so switching back is safe. When Muse runs in Docker, `localhost` in an address means the machine running Docker, so the model server must listen on `0.0.0.0` (llama.cpp: `--host 0.0.0.0`; Ollama: `OLLAMA_HOST=0.0.0.0`), not only on `127.0.0.1`. Base URLs may point to private network addresses (for local and LAN models), but never to Muse's own internal services.
+Leaving the chat model empty uses Gemini if you added its key; without an embedding model, Muse uses its own built-in one (choose **Off** to match keywords only). If your chosen chat models all fail and a Gemini key is saved, Muse falls back to Gemini; remove that key to stay fully local. Changing the embedding model rebuilds your search index in the background; each embedding model keeps its own vectors, so switching back is safe. When Muse runs in Docker, `localhost` in an address means the machine running Docker, so the model server must listen on `0.0.0.0` (llama.cpp: `--host 0.0.0.0`; Ollama: `OLLAMA_HOST=0.0.0.0`), not only on `127.0.0.1`. Base URLs may point to private network addresses (for local and LAN models), but never to Muse's own internal services.
 
 ### Muse for Android
 
@@ -323,7 +325,7 @@ Provider keys are encrypted at rest with `DATA_ENCRYPTION_KEY`, decrypted only s
 
 **Usage**: the **Quota & usage** card under Settings → AI providers shows Gemini's daily free-tier requests and token volume, or Ollama Cloud's session (5-hour) and weekly (7-day) limits, with per-model counts.
 
-Each embedding model keeps its own set of vectors (table `note_vectors`), so changing the embedding model in Settings re-indexes in the background without breaking search.
+Each embedding model keeps its own set of vectors (table `search_vectors`), so changing the embedding model in Settings re-indexes in the background without breaking search.
 
 Optional AI tuning variables in `.env` (used when no choice is saved in Settings):
 
@@ -343,13 +345,15 @@ Optional AI tuning variables in `.env` (used when no choice is saved in Settings
 | AI jobs | `POST /api/ai/jobs` (`summary`, `tasks`, `title`, `tags`, `rewrite` + `mode`, `research` + `topic`/`depth`/optional `documentIds`; optional `model` override), `GET /api/ai/jobs/:id`, `GET /api/ai/jobs/:id/artifacts`, `GET /api/models`, `GET /api/ai/usage` |
 | Research files | `POST /api/research/documents` (authenticated raw PDF, DOCX, Markdown/text, or CSV body; `X-Research-Filename`; 10 MB) |
 | Report export | `GET /api/reports/:noteId/export?format=html|pdf|docx` |
-| Graph | `GET /api/graph` — note nodes and similarity/tag edges, derived from the stored search vectors (cached 30 s) |
+| Boards | `GET/POST /api/boards`, `GET/PUT/DELETE /api/boards/:id`, `PATCH /api/boards/:id/scene`, `POST /api/boards/:id/restore`, `DELETE /api/boards/:id/permanent` |
+| Links | `GET /api/links?kind=&id=`, `POST /api/links`, `DELETE /api/links/:id`, `POST /api/items` |
+| Graph | `GET /api/graph` — notes, boards and linked items, with link, similarity and tag edges, derived from the stored search vectors (cached 30 s) |
 | Chat | `POST /api/chat/note`, `POST /api/chat/search` (both accept optional `model`) |
 | Images | `POST /api/uploads` (raw body, ≤5 MB, optional `?noteId`), `GET /api/images/:id` (owner-authenticated) |
 | Secure Vault | `GET /api/vault`, `PUT /api/vault`, `GET /api/vault/records`, `POST /api/vault/records`, WebAuthn passkey endpoints |
 | AI providers | `GET /api/ai/providers`, `POST /api/ai/providers`, `PATCH /api/ai/providers/:id`, `DELETE /api/ai/providers/:id`, `POST /api/ai/providers/fetch`, `PUT /api/ai/preferences`, `POST /api/ai/test`, `GET /api/ai/reindex` |
 | Bip | `POST /api/chat/sessions/:id/messages`, `POST /api/agent/confirm` (run a deletion Bip proposed), sessions and memories CRUD |
-| Search | `GET /api/notes/search?q=` (keyword + semantic) |
+| Search | `GET /api/search?q=` (notes, boards, tasks and events, by words and meaning), `GET /api/notes/search?q=` (notes) |
 | Owner | `GET /api/auth/owner`, `POST /api/auth/owner/setup`, `POST /api/auth/owner/login` |
 | Templates | `GET/POST /api/templates`, `GET/PUT/DELETE /api/templates/:id` |
 | Voice | `POST /api/voice/transcribe`, `POST /api/voice/speak` (use your chosen speech models) |

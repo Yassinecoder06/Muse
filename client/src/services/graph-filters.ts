@@ -1,6 +1,8 @@
 import type { GraphData, GraphEdge, GraphNode } from '../types'
 
-export type NodeKindFilter = 'note' | 'specialized' | 'research'
+export type NodeKindFilter = 'note' | 'specialized' | 'research' | 'board' | 'task' | 'event' | 'day'
+export const NOTE_KINDS: NodeKindFilter[] = ['note', 'specialized', 'research']
+export const ALL_KINDS: NodeKindFilter[] = [...NOTE_KINDS, 'board', 'task', 'event', 'day']
 export type UpdatedRangeFilter = '7d' | '30d' | '90d' | 'all' | 'custom'
 export type EdgeTypeFilter = 'similar' | 'tag'
 export type ColorByOption = 'kind' | 'tag' | 'age'
@@ -26,7 +28,7 @@ export interface GraphFiltersState {
 }
 
 export const DEFAULT_GRAPH_FILTERS: GraphFiltersState = {
-  kinds: ['note', 'specialized', 'research'],
+  kinds: [...ALL_KINDS],
   tags: [],
   tagMatchMode: 'any',
   updatedRange: 'all',
@@ -55,7 +57,8 @@ export function loadFiltersFromStorage(): GraphFiltersState {
     return {
       ...getDefaultFilters(),
       ...parsed,
-      kinds: Array.isArray(parsed.kinds) && parsed.kinds.length > 0 ? (parsed.kinds as NodeKindFilter[]) : DEFAULT_GRAPH_FILTERS.kinds,
+      // Saved before the graph had boards, tasks and events, with nothing hidden: show those too.
+      kinds: Array.isArray(parsed.kinds) && parsed.kinds.length > 0 && !(parsed.kinds.length === 3 && NOTE_KINDS.every(kind => parsed.kinds!.includes(kind))) ? (parsed.kinds as NodeKindFilter[]) : [...DEFAULT_GRAPH_FILTERS.kinds],
       tags: Array.isArray(parsed.tags) ? parsed.tags : [],
       edgeTypes: Array.isArray(parsed.edgeTypes) && parsed.edgeTypes.length > 0 ? (parsed.edgeTypes as EdgeTypeFilter[]) : DEFAULT_GRAPH_FILTERS.edgeTypes,
       minSimilarity: typeof parsed.minSimilarity === 'number' && !isNaN(parsed.minSimilarity) ? Math.max(0.55, Math.min(1, parsed.minSimilarity)) : DEFAULT_GRAPH_FILTERS.minSimilarity
@@ -77,7 +80,7 @@ export function saveFiltersToStorage(filters: GraphFiltersState): void {
 
 export function countActiveFilters(filters: GraphFiltersState): number {
   let count = 0
-  if (filters.kinds.length < 3) count++
+  if (filters.kinds.length < ALL_KINDS.length) count++
   if (filters.tags.length > 0) count++
   if (filters.updatedRange !== 'all') count++
   if (filters.edgeTypes.length < 2) count++
@@ -366,17 +369,19 @@ export function getTagCounts(nodes: GraphNode[]): { tag: string; count: number }
 }
 
 /**
- * Groups connected notes into similar meaning (% strength) and shared tags.
+ * Groups connected items into made links, similar meaning (% strength) and shared tags.
  */
 export function getLinkedNotes(
   nodeId: string,
   data: GraphData,
   allNodesMap: Map<string, GraphNode>
 ): {
+  linked: GraphNode[]
   similar: { node: GraphNode; strengthPercent: number; edge: GraphEdge }[]
   byTag: { node: GraphNode; sharedTags: string[]; edge?: GraphEdge }[]
 } {
   const sourceNode = allNodesMap.get(nodeId)
+  const linkMap = new Map<string, GraphNode>()
   const similarMap = new Map<string, { node: GraphNode; strengthPercent: number; edge: GraphEdge }>()
   const tagMap = new Map<string, { node: GraphNode; sharedTags: string[]; edge?: GraphEdge }>()
 
@@ -392,6 +397,7 @@ export function getLinkedNotes(
     const otherNode = allNodesMap.get(otherId)
     if (!otherNode) continue
 
+    if (edge.reason === 'link') linkMap.set(otherId, otherNode)
     if (edge.reason === 'similar' || edge.reason === 'both') {
       const percent = Math.round(edge.strength * 100)
       const existing = similarMap.get(otherId)
@@ -417,15 +423,17 @@ export function getLinkedNotes(
     }
   }
 
+  const linked = [...linkMap.values()]
   const similar = [...similarMap.values()].sort((a, b) => b.strengthPercent - a.strengthPercent)
   const byTag = [...tagMap.values()].sort((a, b) => b.sharedTags.length - a.sharedTags.length || a.node.title.localeCompare(b.node.title))
 
-  return { similar, byTag }
+  return { linked, similar, byTag }
 }
 
 const NOTE_COLOR = '#1f9d70'
 const RESEARCH_COLOR = '#c98a1b'
 const SPECIALIZED_COLOR = '#2678ca'
+const ITEM_COLORS: Record<string, string> = { board: '#8a63d2', task: '#5b8fd0', event: '#d0722b', day: '#a4875c' }
 
 const TAG_PALETTE = [
   '#ec4899', // pink
@@ -455,7 +463,7 @@ export function getNodeColor(node: GraphNode, colorBy: ColorByOption, now = new 
   if (colorBy === 'kind') {
     if (node.kind === 'research') return RESEARCH_COLOR
     if (node.kind === 'specialized') return SPECIALIZED_COLOR
-    return NOTE_COLOR
+    return ITEM_COLORS[node.kind] ?? NOTE_COLOR
   }
 
   if (colorBy === 'tag') {

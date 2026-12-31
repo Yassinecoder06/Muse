@@ -119,6 +119,39 @@ For `type: "research"`, optional fields are `title`, `reportType`
 (`html`, `pdf`, or `docx`). The planner selects the preset skill set and saves
 the plan, QC result, bounded revisions, and stage telemetry with the report.
 
+### Boards
+
+| Method | Path | Request | Response |
+| --- | --- | --- | --- |
+| GET | `/api/boards` | `?scope=trash` | `Board[]` |
+| POST | `/api/boards` | `{ title?, id? }` | 201 `Board` |
+| GET | `/api/boards/:id` | `?since=<revision>` | `Board`, or 204 if nothing changed since |
+| PUT | `/api/boards/:id` | `{ title }` | `Board` |
+| PATCH | `/api/boards/:id/scene` | `{ put: Element[], remove: string[] }` | `{ revision, updated_at }` |
+| DELETE | `/api/boards/:id` | — | 204, moved to trash |
+| POST | `/api/boards/:id/restore` | — | 204 |
+| DELETE | `/api/boards/:id/permanent` | — | 204 |
+
+`Board` is `{ id, title, revision, elements, deleted_at, created_at, updated_at }`. A
+patch holds only the elements that changed, so several people and agents can draw
+at once. The element types are in `server/src/services/boards/scene.ts`. Title and
+drawing are encrypted at rest like notes. Reading and drawing have their own limit
+of 600 requests a minute.
+
+### Links and search
+
+| Method | Path | Request | Response |
+| --- | --- | --- | --- |
+| GET | `/api/links` | `?kind=&id=` | `{ id, item, element_id, from_card }[]` |
+| POST | `/api/links` | `{ from, to, element_id? }` | 201 `{ id, items }` |
+| DELETE | `/api/links/:id` | — | 204 |
+| POST | `/api/items` | `{ items: { kind, id }[] }` | `Item[]`: titles and times |
+| GET | `/api/search` | `?q=&kinds=note,board,task,event` | `Item[]` with `snippet` and `match` (`words` or `meaning`) |
+
+`kind` is `note`, `board`, `task`, `event` or `day`; the id of a day is its date
+(`2026-12-31`). An alarm is a task or event that rings. `element_id` names one shape
+of a linked board. A card on a board is a link too (`from_card`), and goes away with the card.
+
 ### Graph
 
 | Method | Path | Response |
@@ -126,10 +159,11 @@ the plan, QC result, bounded revisions, and stage telemetry with the report.
 | GET | `/api/graph` | `{ nodes: GraphNode[], edges: GraphEdge[] }` |
 
 The graph is **derived, never stored**: nodes come from the signed-in user's
-notes, and edges come from the note embeddings stored for search
-(cosine similarity above a threshold) plus shared tags. Results are cached for
+notes and boards and from linked tasks, events and days; edges come from links,
+from the note embeddings stored for search (cosine similarity above a threshold)
+and from shared tags. Results are cached for
 30 seconds per user. `GraphNode` is `{ id, title, kind, tags, updated_at }`;
-`GraphEdge` is `{ source, target, strength, reason: "similar"|"tag"|"both" }`.
+`GraphEdge` is `{ source, target, strength, reason: "similar"|"tag"|"both"|"link" }`.
 
 ### Report export
 
@@ -230,9 +264,11 @@ The Nginx configuration is `docker/nginx/default.conf`.
 Chat uses the per-browser selected Ollama Cloud model. Reports automatically
 route extraction/citations to `gemma4:31b-cloud`, analysis/planning to
 `nemotron-3-super:cloud`, and writing/QC to `gpt-oss:120b-cloud`, using the
-signed-in user's encrypted Ollama Cloud API key. Embeddings stay local at
-`OLLAMA_EMBEDDING_BASE_URL` using `nomic-embed-text` (768 dimensions), so
-semantic search does not spend cloud quota.
+signed-in user's encrypted Ollama Cloud API key. Embeddings are made
+by Muse's own model (`paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions, on
+the processor) unless another one is chosen in Settings, so semantic search does
+not spend cloud quota.
 
-Search vectors live in `note_vectors`, per embedding model. They can be rebuilt
+Search vectors live in `search_vectors`, per embedding model. The server indexes
+notes, boards, tasks and events within seconds of a change, whoever made it. They can be rebuilt
 from the notes at any time: choose the embedding model again in Settings.

@@ -572,7 +572,7 @@ mcpApiRouter.post('/activity/:id/undo', async (req, res, next) => {
     if (!row || row.used_at || Date.parse(row.expires_at) <= Date.now())
       return res.status(410).json({ error: 'Undo snapshot expired or already used' })
     const groups = row.snapshot as { table: string; rows: Record<string, unknown>[] }[]
-    const allowed = new Set(['notes', 'tasks', 'events', 'user_memories', 'specialized_templates', 'chat_sessions', 'chat_messages'])
+    const allowed = new Set(['notes', 'tasks', 'events', 'user_memories', 'specialized_templates', 'chat_sessions', 'chat_messages', 'boards', 'links'])
     if (
       !Array.isArray(groups) ||
       groups.some(

@@ -15,6 +15,7 @@ import { env, webauthn } from './utils/env.js'
 import { db, isDatabaseError } from './db.js'
 import { router } from './routes/index.js'
 import { startAiWorker } from './services/ai-job.service.js'
+import { startSearchIndex } from './services/vector.service.js'
 import { startPhonePings } from './services/phone.service.js'
 import { requireAuth } from './middleware/auth.js'
 import { owner } from './services/owner.service.js'
@@ -98,4 +99,5 @@ try { await owner.init() } catch (error) {
 }
 startAiWorker()
 startPhonePings()
+startSearchIndex()
 app.listen(env.PORT, () => console.log(`Muse API listening on http://localhost:${env.PORT}`))

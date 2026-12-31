@@ -1,18 +1,20 @@
 import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check, CheckSquare, ChevronRight, FileText, Plus, Repeat, Trash2 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Check, CheckSquare, ChevronRight, Plus, Repeat, Trash2 } from 'lucide-react'
 import { api } from '../services/api'
 import { describeRepeat, localDateKey, withDoneDays } from '../services/reminders'
 import { ConfirmModal } from './ConfirmModal'
+import { LinksPanel } from './LinksPanel'
 import { ReminderPicker } from './ReminderPicker'
 import type { Task } from '../types'
 
 export function TasksView({ onBack }: { onBack: () => void }) {
-  const navigate = useNavigate()
+  const [params] = useSearchParams() // a link to one task opens its day
   const queryClient = useQueryClient()
   const todayStr = localDateKey() // local day; toISOString() is the UTC day
-  const [selectedDay, setSelectedDay] = useState(todayStr)
+  const [selectedDay, setSelectedDay] = useState(params.get('day') || todayStr)
+  useEffect(() => { const day = params.get('day'); if (day) setSelectedDay(day) }, [params])
   const [newTaskText, setNewTaskText] = useState('')
   const [newTaskPriority, setNewTaskPriority] = useState<'low' | 'medium' | 'high'>('medium')
   const [newTaskTime, setNewTaskTime] = useState('')
@@ -140,6 +142,8 @@ export function TasksView({ onBack }: { onBack: () => void }) {
 
   // Also include "No date" row
   const unscheduledTasks = allTasks.filter(t => !t.due_date)
+  // A day further away than the list, opened by a link.
+  const otherDay = selectedDay !== 'unscheduled' && !dayRows.some(row => row.dateStr === selectedDay)
   const activeDayTasks = selectedDay === 'unscheduled'
     ? unscheduledTasks
     : allTasks.filter(t => t.due_date === selectedDay)
@@ -192,6 +196,8 @@ export function TasksView({ onBack }: { onBack: () => void }) {
                 </div>
               )
             })}
+
+            {otherDay && <div className="day-row-item active"><div className="day-row-info"><span className="day-row-label">{new Date(`${selectedDay}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</span></div></div>}
 
             {/* Unscheduled Row */}
             <div
@@ -275,13 +281,13 @@ export function TasksView({ onBack }: { onBack: () => void }) {
                     <th>Task</th>
                     <th style={{ width: 100 }}>Priority</th>
                     <th style={{ width: 150 }}>Reminder</th>
-                    <th style={{ width: 140 }}>Linked Note</th>
+                    <th style={{ width: 230 }}>Connected to</th>
                     <th style={{ width: 60 }}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {activeDayTasks.map(task => (
-                    <tr key={`${task.id}-${task.due_date}`} className={task.completed ? 'task-done' : ''}>
+                    <tr key={`${task.id}-${task.due_date}`} className={`${task.completed ? 'task-done' : ''}${task.id === params.get('task') ? ' task-found' : ''}`}>
                       <td className="cell-checkbox">
                         <button
                           className={`task-checkbox ${task.completed ? 'checked' : ''}`}
@@ -305,17 +311,7 @@ export function TasksView({ onBack }: { onBack: () => void }) {
                         {!task.completed && <ReminderPicker task={task} onSave={patch => saveReminder(task.id, patch)} />}
                       </td>
                       <td className="cell-note">
-                        {task.note_id ? (
-                          <button
-                            className="task-note-link"
-                            onClick={() => navigate(`/note/${task.note_id}`)}
-                            title="Open note"
-                          >
-                            <FileText size={13} /> View Note
-                          </button>
-                        ) : (
-                          <span className="text-muted">—</span>
-                        )}
+                        <LinksPanel compact of={{ kind: 'task', id: task.id }} text={task.text}/>
                       </td>
                       <td className="cell-actions">
                         <button
