@@ -10,6 +10,7 @@ import '../data/background.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 import 'alarms_page.dart';
+import 'board/board_screen.dart';
 import 'calendar.dart';
 import 'entry_form.dart';
 import 'entry_tile.dart';
@@ -185,7 +186,7 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> _add() async {
-    final type = await showModalBottomSheet<EntryType>(
+    final picked = await showModalBottomSheet<Object>(
       context: context, showDragHandle: true, isScrollControlled: true,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
@@ -198,11 +199,23 @@ class _HomeState extends State<Home> {
                 subtitle: Text(t.hint, style: const TextStyle(fontSize: 16)),
                 onTap: () => Navigator.pop(context, t),
               ),
+            ListTile(
+              key: const ValueKey('add-board'), contentPadding: const EdgeInsets.symmetric(vertical: 6),
+              title: const Text('Board', style: TextStyle(fontSize: 24, height: 1.2, letterSpacing: -.5, fontWeight: FontWeight.w700)),
+              subtitle: const Text('Something to draw', style: TextStyle(fontSize: 16)),
+              onTap: () => Navigator.pop(context, 'board'),
+            ),
           ]),
         ),
       ),
     );
-    if (type == null || !mounted) return;
+    if (picked == null || !mounted) return;
+    if (picked == 'board') {
+      final id = await widget.store.createBoard();
+      if (mounted) await openBoard(context, widget.store, id, fresh: true);
+      return;
+    }
+    final type = picked as EntryType;
     if (type == EntryType.note) {
       final id = await widget.store.createNote();
       if (mounted) await openNote(context, widget.store, id, fresh: true);

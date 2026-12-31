@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 import 'bird.dart';
+import 'board/boards_grid.dart';
 import 'note_screen.dart';
 import 'theme.dart';
 
@@ -12,6 +13,11 @@ Future<void> openNote(BuildContext context, Store store, String id, {bool fresh 
 String _fold(String s) {
   const from = 'àâäáãçéèêëíìîïñóòôöõúùûü', to = 'aaaaaceeeeiiiinooooouuuu';
   return s.toLowerCase().split('').map((c) => from.contains(c) ? to[from.indexOf(c)] : c).join();
+}
+
+bool matches(String text, String query) {
+  final folded = _fold(text);
+  return _fold(query).split(RegExp(r'\s+')).every(folded.contains);
 }
 
 List<Note> findNotes(List<Note> notes, String query, {bool favorites = false, String? tag}) {
@@ -33,7 +39,7 @@ class NotesPage extends StatefulWidget {
 
 class _NotesPageState extends State<NotesPage> {
   final _search = TextEditingController();
-  bool _favorites = false;
+  bool _favorites = false, _boards = false;
   String? _tag;
 
   @override
@@ -53,8 +59,29 @@ class _NotesPageState extends State<NotesPage> {
     return days <= 0 ? 'Today' : days < 7 ? 'This week' : at.year == now.year && at.month == now.month ? 'This month' : DateFormat(at.year == now.year ? 'MMMM' : 'MMMM y').format(at);
   }
 
+  /// Notes and boards share a tab: both are what you put down.
+  Widget _head() {
+    final scheme = Theme.of(context).colorScheme;
+    Widget side(String name, bool boards) => Semantics(
+          button: true, selected: _boards == boards, label: name, excludeSemantics: true, onTap: () => setState(() => _boards = boards),
+          child: GestureDetector(key: ValueKey('side-$name'), behavior: HitTestBehavior.opaque, onTap: () => setState(() { _boards = boards; _search.clear(); }), child: Padding(padding: const EdgeInsets.fromLTRB(0, 6, 18, 6), child: Text(name, style: _boards == boards ? null : TextStyle(color: scheme.outline.withValues(alpha: .6))))),
+        );
+    return PageHead(Row(mainAxisSize: MainAxisSize.min, children: [side('Notes', false), side('Boards', true)]), actions: [widget.settings]);
+  }
+
+  Widget _boardList() => CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), slivers: [
+        SliverToBoxAdapter(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _head(),
+            Padding(padding: const EdgeInsets.fromLTRB(22, 4, 22, 0), child: TextField(controller: _search, onChanged: (_) => setState(() {}), textInputAction: TextInputAction.search, decoration: InputDecoration(hintText: 'Search names and what is written', suffixIcon: _search.text.isEmpty ? null : IconButton(tooltip: 'Clear search', icon: const Icon(Icons.close), onPressed: () => setState(_search.clear))))),
+          ]),
+        ),
+        BoardsGrid(widget.store, query: _search.text),
+      ]);
+
   @override
   Widget build(BuildContext context) {
+    if (_boards) return _boardList();
     final all = widget.store.notes, scheme = Theme.of(context).colorScheme, now = DateTime.now();
     final tags = {for (final n in all) ...n.tags}.toList()..sort();
     if (_tag != null && !tags.contains(_tag)) _tag = null;
@@ -64,7 +91,7 @@ class _NotesPageState extends State<NotesPage> {
       itemBuilder: (context, i) {
         if (i == 0) {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            PageHead(const Text('Notes'), actions: [widget.settings]),
+            _head(),
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
               child: TextField(

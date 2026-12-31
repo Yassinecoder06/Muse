@@ -28,7 +28,7 @@ For a full technical list of all API endpoints and schemas, see [documentation/E
 - **AI writing tools**: summarize, extract tasks, generate titles and tags, and rewrite (improve, professional, friendly, shorter, longer, grammar). Images survive rewrites untouched.
 - **Search by words and by meaning**: `Ctrl/⌘ K` finds notes, boards, tasks and events, also across languages. The search model is built in and runs on your own server, so it needs no key and no provider, and "Ask my notes" / "Ask this note" answers grounded in your own writing.
 - **Knowledge graph**: notes, boards, tasks and events as nodes, joined by the links you make, by similar meaning and by shared tags.
-- **Boards**: hand-drawn whiteboards with shapes, arrows that hold on to them, pen, text, sticky notes and pictures, plus live cards of your notes, tasks and events. Snapping, grouping, undo, PNG export, light and dark. Bip and your connected AI apps draw on the same board while you watch.
+- **Boards**: hand-drawn whiteboards with shapes, arrows that hold on to them, pen, text, sticky notes and pictures, plus live cards of your notes, tasks and events. Snapping, grouping, undo, PNG export, light and dark. Bip and your connected AI apps draw on the same board while you watch. [Muse for Android](#muse-for-android) has the same boards, made for fingers, also offline.
 - **Everything connects**: link a note, a board, one shape on a board, a task, an alarm, an event or a calendar day to any other. Both sides show the link, and an alarm shows what it is about when it rings.
 - **Specialized notes & templates**: Gym workout, Daily plan & reflection, Expense & decision, plus your own templates with custom fields, accent colors and optional calendar sync.
 - **Research reports**: multi-stage web + document research with uploaded PDF/DOCX/TXT sources (security-scanned for macro and prompt-injection patterns), quality checks, and export to HTML, PDF or DOCX.
@@ -278,7 +278,22 @@ The app rings by itself, like a clock: also offline, and also when the server is
 | Add and finish tasks, events, alarms, notes | Research, templates, photo notes |
 | The month calendar | Note graph and insights |
 | Search and edit notes, offline | Secure Vault, connected AI apps |
+| Draw on your boards, offline too | Links from one shape on a board, the trash |
 | Save text shared from another app | |
+
+**Boards on the phone** are the ones from the web, drawn with the same lines. What needs a mouse and keys there works with fingers here:
+
+| On the web | On the phone |
+| --- | --- |
+| Pick a shape, then drag | Draw it with the pen and **hold still**: a rough circle, box or diamond becomes a clean one, and a line between two boxes an arrow |
+| `Ctrl Z`, `Ctrl Shift Z` | Tap with two fingers, or three |
+| Wheel and `Ctrl` + wheel | Move and pinch with two fingers |
+| `Shift` + click, drag a frame | Press long on more shapes, or on free space and drag |
+| Draw a box, then an arrow to it | Tap the **+** beside a box: the next box, joined and ready to write in |
+| Paste a picture | Take a photo, or pick one (needs a connection) |
+| Save as PNG | Share as picture |
+
+A written idea becomes a task with one tap and stays on the board as a card you can tick. With a stylus, the palm only moves the board and the back of the pen erases. What you draw offline is sent later and merged shape by shape with what others drew meanwhile. The lines, pen strokes and shape guessing come from a small [Rust engine](mobile/rust) inside the app, tested against the web's own drawing libraries.
 
 Ask ChatGPT, Claude or Gemini to "ring me at 7" and the alarm appears in the app: within seconds, because the app keeps its own connection to your server open (a small silent notification, which you can hide), or within 15 minutes if that connection is down. Opening Muse once on the web also saves your timezone for MCP clients (change it in **Settings → Connected apps**). Building the app is described in [`mobile/README.md`](mobile/README.md).
 
@@ -345,7 +360,7 @@ Optional AI tuning variables in `.env` (used when no choice is saved in Settings
 | AI jobs | `POST /api/ai/jobs` (`summary`, `tasks`, `title`, `tags`, `rewrite` + `mode`, `research` + `topic`/`depth`/optional `documentIds`; optional `model` override), `GET /api/ai/jobs/:id`, `GET /api/ai/jobs/:id/artifacts`, `GET /api/models`, `GET /api/ai/usage` |
 | Research files | `POST /api/research/documents` (authenticated raw PDF, DOCX, Markdown/text, or CSV body; `X-Research-Filename`; 10 MB) |
 | Report export | `GET /api/reports/:noteId/export?format=html|pdf|docx` |
-| Boards | `GET/POST /api/boards`, `GET/PUT/DELETE /api/boards/:id`, `PATCH /api/boards/:id/scene`, `POST /api/boards/:id/restore`, `DELETE /api/boards/:id/permanent` |
+| Boards | `GET/POST /api/boards` (`?fields=meta` lists them without their drawings), `GET/PUT/DELETE /api/boards/:id`, `PATCH /api/boards/:id/scene`, `POST /api/boards/:id/restore`, `DELETE /api/boards/:id/permanent` |
 | Links | `GET /api/links?kind=&id=`, `POST /api/links`, `DELETE /api/links/:id`, `POST /api/items` |
 | Graph | `GET /api/graph` — notes, boards and linked items, with link, similarity and tag edges, derived from the stored search vectors (cached 30 s) |
 | Chat | `POST /api/chat/note`, `POST /api/chat/search` (both accept optional `model`) |

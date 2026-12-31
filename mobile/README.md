@@ -4,10 +4,11 @@ Notes, calendar and alarms that ring until you stop them. What it does, and what
 
 ## Build and publish
 
-Needs Flutter 3.44, JDK 21 and the Android SDK (platform 36).
+Needs Flutter 3.44, JDK 21, the Android SDK (platform 36) and [rustup](https://rustup.rs). The build compiles the Rust part by itself; the version and the Android targets are in `rust/rust-toolchain.toml`.
 
 ```bash
 flutter test
+(cd rust && cargo test)
 flutter build apk --release --target-platform android-arm64
 cp build/app/outputs/flutter-apk/app-release.apk ../downloads/muse.apk   # on the server
 ```
@@ -30,3 +31,5 @@ Raise `version` in `pubspec.yaml` for each release (`1.0.1+2`), or phones refuse
 - `lib/data/alarms.dart`: Android alarms and notifications
 - `lib/data/background.dart`: alarm buttons, the 15-minute sync and pings while the app is closed
 - `lib/ui/`: one file per screen; `assets/editor.html` is the note editor
+- `lib/data/board/`, `lib/ui/board/`: the boards. Elements, geometry and undo follow `client/src/services/board/`; change both together
+- `rust/`: the drawing engine (hand-drawn lines, pen strokes, what a held stroke was meant to be), called from `lib/data/board/engine.dart`. `rust/tests/web_cases.txt` holds what the web's libraries draw, and the tests compare; `node mobile/rust/tests/web_cases.mjs` writes it again

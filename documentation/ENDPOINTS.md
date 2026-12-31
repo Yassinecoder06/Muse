@@ -123,7 +123,7 @@ the plan, QC result, bounded revisions, and stage telemetry with the report.
 
 | Method | Path | Request | Response |
 | --- | --- | --- | --- |
-| GET | `/api/boards` | `?scope=trash` | `Board[]` |
+| GET | `/api/boards` | `?scope=trash`, or `?fields=meta` | `Board[]`; with `fields=meta` without `elements` |
 | POST | `/api/boards` | `{ title?, id? }` | 201 `Board` |
 | GET | `/api/boards/:id` | `?since=<revision>` | `Board`, or 204 if nothing changed since |
 | PUT | `/api/boards/:id` | `{ title }` | `Board` |

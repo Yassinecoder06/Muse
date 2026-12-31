@@ -14,6 +14,7 @@ Gemini through MCP. No Bip, chats or AI settings on the phone.
 | Save text shared from another app | yes | no |
 | Notes offline, search | yes | no |
 | Edit notes | basic formatting | full editor |
+| Boards (since 1.4) | made for fingers, offline | full |
 | Research and template notes | read only | full |
 | Graph, insights, AI providers, connected apps, Secure Vault | no | yes |
 

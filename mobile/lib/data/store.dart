@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'api.dart';
+import 'board/element.dart';
+import 'board/session.dart';
 import 'db.dart';
 import 'models.dart';
 
@@ -27,6 +30,8 @@ class Store extends ChangeNotifier {
   SyncState state = SyncState.idle;
   int waiting = 0;
   DateTime? lastSync;
+  /// Apart from the rest, so that drawing does not rebuild every screen.
+  final boards = ValueNotifier<List<Board>>(const []);
   final messages = ValueNotifier<String?>(null);
   final theme = ValueNotifier<String?>(null); // 'light', 'dark', or null: like the phone
 
@@ -46,6 +51,7 @@ class Store extends ChangeNotifier {
         for (final json in await db.items(kind)) Entry(kind, json)
     ];
     notes = [for (final json in await db.items('note')) Note(json)]..sort((a, b) => b.updated.compareTo(a.updated));
+    await _readBoards();
     theme.value = await db.get('theme');
     waiting = (await db.outbox()).length;
     // The background may have reached Muse since this screen could not.
@@ -84,6 +90,7 @@ class Store extends ChangeNotifier {
     } catch (_) {/* offline: Muse stops counting on this phone after a day */}
     api = null;
     await db.clear();
+    await _forgetPictures();
     lastSync = null;
     state = SyncState.idle;
     await refresh();
@@ -91,7 +98,7 @@ class Store extends ChangeNotifier {
 
   // ---- changes ----------------------------------------------------------
 
-  static String _path(String kind) => switch (kind) { 'task' => '/tasks', 'event' => '/calendar/events', _ => '/notes' };
+  static String _path(String kind) => switch (kind) { 'task' => '/tasks', 'event' => '/calendar/events', 'board' => '/boards', _ => '/notes' };
 
   Future<void> _change(String kind, String id, Map<String, dynamic>? json, String method, String path, [Map<String, dynamic>? body]) async {
     await db.change(kind, id, json, method: method, path: path, body: body);
@@ -164,10 +171,126 @@ class Store extends ChangeNotifier {
   Future<void> trashNote(Note note) => _change('note', note.id, null, 'DELETE', '/notes/${note.id}');
   Future<void> restoreNote(Note note) => _change('note', note.id, note.json, 'POST', '/notes/${note.id}/restore');
 
+  // ---- boards -----------------------------------------------------------
+
+  Future<void> _readBoards() async => boards.value = [for (final json in await db.items('board')) Board(json)]..sort((a, b) => b.updated.compareTo(a.updated));
+
+  Future<String> createBoard({String title = ''}) async {
+    final id = newId(), now = isoUtc(DateTime.now()), body = {'id': id, 'title': title};
+    await _change('board', id, {...body, 'revision': 0, 'created_at': now, 'updated_at': now}, 'POST', '/boards', body);
+    return id;
+  }
+
+  Future<void> renameBoard(String id, String title) async {
+    final json = await db.item('board', id);
+    if (json != null) await _change('board', id, {...json, 'title': title}, 'PUT', '/boards/$id', {'title': title});
+  }
+
+  Future<void> trashBoard(Board board) => _change('board', board.id, null, 'DELETE', '/boards/${board.id}');
+  Future<void> restoreBoard(Board board) => _change('board', board.id, {...board.json, 'revision': -1}, 'POST', '/boards/${board.id}/restore');
+
+  /// What is on a board, or null when it was deleted.
+  Future<List<El>?> elements(String id) async => await db.item('board', id) == null ? null : db.elements(id);
+
+  /// Kept on the phone at once; [syncBoard] sends it.
+  Future<void> draw(String id, Patch patch) async {
+    await db.draw(id, patch.put, patch.remove, isoUtc(DateTime.now()));
+    await _readBoards();
+  }
+
+  /// Sends what was drawn and fetches what others drew on this one board: cheap
+  /// enough to do every other second while it is open.
+  Future<void> syncBoard(String id) => _alone(() async {
+        final api = this.api;
+        if (api?.session == null) return;
+        final before = state;
+        await db.lock();
+        try {
+          await _stillSignedIn();
+          await _flush(api!);
+          await _fetchBoard(api, id);
+          state = SyncState.idle;
+        } on ApiError catch (e) {
+          state = e.status == 401 ? SyncState.signedOut : SyncState.offline;
+        } finally {
+          await db.unlock();
+          await _readBoards();
+          final left = (await db.outbox()).length;
+          if (state != before || left != waiting) {
+            waiting = left;
+            notifyListeners();
+          }
+        }
+      });
+
+  Future<void> _fetchBoard(Api api, String id) async {
+    final json = await db.item('board', id);
+    if (json == null) return;
+    try {
+      final board = await api.send('GET', '/boards/$id?since=${Board(json).revision}') as Map<String, dynamic>?;
+      if (board == null || this.api != api) return; // nothing new
+      board['deleted_at'] == null ? await db.receiveBoard(board) : await db.keepBoards({for (final b in boards.value) if (b.id != id) b.id});
+    } on ApiError catch (e) {
+      if (e.status != 404) rethrow;
+      await db.keepBoards({for (final b in boards.value) if (b.id != id) b.id});
+    }
+  }
+
+  /// The list first; then only the boards that changed since.
+  Future<void> _fetchBoards(Api api) async {
+    final List<Map<String, dynamic>> listed;
+    try {
+      listed = await api.list('/boards?fields=meta');
+    } on ApiError catch (e) {
+      if (e.status == 404) return; // a Muse from before boards
+      rethrow;
+    }
+    if (this.api != api) return;
+    await db.keepBoards({for (final b in listed) b['id'] as String});
+    final known = {for (final json in await db.items('board')) json['id']: Board(json).revision};
+    for (final b in listed) {
+      if (known[b['id']] == b['revision']) continue;
+      // A Muse older than this app sends the whole boards right away.
+      final board = b.containsKey('elements') ? b : await api.send('GET', '/boards/${b['id']}') as Map<String, dynamic>;
+      if (this.api != api) return;
+      await db.receiveBoard(board);
+    }
+  }
+
+  Directory get _pictures => Directory('${Directory.systemTemp.path}/muse-pictures');
+  File _picture(String src) => File('${_pictures.path}/${src.split('/').last}');
+
+  Future<void> _forgetPictures() async {
+    if (await _pictures.exists()) await _pictures.delete(recursive: true);
+  }
+
+  /// A picture on a board, kept on the phone once seen.
+  Future<Uint8List?> picture(String src) async {
+    final file = _picture(src);
+    if (await file.exists()) return file.readAsBytes();
+    final from = api, got = await from?.image(src);
+    if (got == null || api != from) return null;
+    await _pictures.create(recursive: true);
+    await file.writeAsBytes(got.$2);
+    return got.$2;
+  }
+
+  /// Needs a connection: Muse gives the picture its address.
+  Future<String> addPicture(Uint8List bytes) async {
+    final src = ((await api!.send('POST', '/uploads', bytes)) as Map)['url'] as String;
+    await _pictures.create(recursive: true);
+    await _picture(src).writeAsBytes(bytes);
+    return src;
+  }
+
   // ---- sync -------------------------------------------------------------
 
   Future<void>? _running;
   bool _again = false;
+
+  Future<void> _last = Future.value();
+  /// One request round after the other within the app; the lock is for the background.
+  Future<void> _alone(Future<void> Function() work) => _last = _last.catchError((_) {}).then((_) => work());
 
   /// Sends what is waiting, then fetches everything. Calls during a sync are
   /// joined into one more round.
@@ -180,7 +303,7 @@ class Store extends ChangeNotifier {
       try {
         do {
           _again = false;
-          await _syncOnce();
+          await _alone(_syncOnce);
         } while (_again && state == SyncState.idle);
       } finally {
         _running = null;
@@ -195,10 +318,12 @@ class Store extends ChangeNotifier {
     notifyListeners();
     await db.lock();
     try {
+      await _stillSignedIn();
       await _flush(api);
       final results = await Future.wait([api.list('/tasks'), api.list('/calendar/events'), api.list('/notes')]);
       if (this.api != api) return; // signed out meanwhile
       await db.replaceAll({'task': results[0], 'event': results[1], 'note': results[2]});
+      await _fetchBoards(api);
       lastSync = DateTime.now();
       await db.set('last_sync', lastSync!.toIso8601String());
       await refresh();
@@ -220,12 +345,22 @@ class Store extends ChangeNotifier {
     }
   }
 
+  /// The app may have signed out while the background waited for the lock.
+  Future<void> _stillSignedIn() async {
+    if (await db.get('session') == null) throw ApiError(401, 'Signed out.');
+  }
+
   Future<void> _flush(Api api) async {
     for (;;) {
       final op = await db.next();
       if (op == null) return;
       try {
-        await api.send(op.method, op.path, op.body);
+        final answer = await api.send(op.method, op.path, op.body);
+        // One step ahead: only this changed the board, and the phone has it.
+        if (op.kind == 'board' && op.method != 'DELETE' && answer is Map && answer['revision'] is int) {
+          final known = await db.item('board', op.id), revision = answer['revision'] as int;
+          if (known != null && revision == Board(known).revision + 1) await db.boardRevision(op.id, revision);
+        }
       } on ApiError catch (e) {
         // Muse is unreachable, busy or signed out: keep the change for later.
         if (e.status == 0 || e.status == 401 || e.status == 408 || e.status == 429 || e.status >= 500) rethrow;
@@ -234,6 +369,7 @@ class Store extends ChangeNotifier {
         } else if (e.status != 404) {
           // Refused for good. Dropping it beats blocking every later change.
           messages.value = 'Muse refused a change: ${e.message}';
+          if (op.kind == 'board') await db.boardRevision(op.id, -1); // fetch it as Muse has it
         }
       }
       await db.sent(op);

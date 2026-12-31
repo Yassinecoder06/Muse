@@ -9,7 +9,7 @@ people and AI agents both write on, and everything in Muse should connect to eve
 - Links between any two of: note, board, one element on a board, task or alarm, event, calendar day.
 - Search by meaning works out of the box, over notes, boards, tasks and events.
 
-**Not included:** several people drawing at once with cursors, boards in the phone app, boards or links
+**Not included:** several people drawing at once with cursors, boards in the phone app (added later, see `2026-12-31-phone-boards-design.md`), boards or links
 for Secure Vault notes (the server cannot read those), laser pointer, libraries of shapes.
 
 ## Approaches considered

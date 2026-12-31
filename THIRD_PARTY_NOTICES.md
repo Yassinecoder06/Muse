@@ -8,7 +8,7 @@ MIT OR Apache-2.0; used here under MIT. Source: https://crates.io/crates/draffti
 
 The camera, grid and angle snapping, hit tests, corner resizing and stroke
 simplifying in `client/src/services/board/geometry.ts` are ported from this Rust
-crate to TypeScript, and the shape model of the boards follows it. Nothing was
+crate to TypeScript (and to Dart, in `mobile/lib/data/board/geometry.dart`), and the shape model of the boards follows it. Nothing was
 taken from `drafftink-render` or the `drafftink` app, which are AGPL-3.0. The crate
 names no copyright holder; the rights stay with the authors of DrafftInk.
 
@@ -33,10 +33,12 @@ names no copyright holder; the rights stay with the authors of DrafftInk.
 
 | Work | Licence | Use |
 | --- | --- | --- |
-| [Rough.js](https://roughjs.com), © 2019 Preet Shihn | MIT | hand-drawn lines |
-| [perfect-freehand](https://github.com/steveruizok/perfect-freehand), © 2021 Stephen Ruiz Ltd | MIT | pen strokes |
+| [Rough.js](https://roughjs.com), © 2019 Preet Shihn | MIT | hand-drawn lines; ported to Rust for the phone in `mobile/rust/src/rough.rs` |
+| [perfect-freehand](https://github.com/steveruizok/perfect-freehand), © 2021 Stephen Ruiz Ltd | MIT | pen strokes; ported to Rust for the phone in `mobile/rust/src/pen.rs` |
 | Patrick Hand, © 2010-2012 Patrick Wagesreiter | SIL OFL 1.1 | hand-written font |
 | [Transformers.js](https://github.com/huggingface/transformers.js) and ONNX Runtime | Apache-2.0, MIT | runs the search model |
 | [paraphrase-multilingual-MiniLM-L12-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2), converted by Xenova | Apache-2.0 | search by meaning |
+
+The two ports carry the MIT licence quoted above, with the copyright lines of this table.
 
 Their full licence texts are in their npm packages and on the pages linked above.

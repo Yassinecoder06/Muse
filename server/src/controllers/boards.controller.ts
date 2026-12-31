@@ -11,7 +11,7 @@ const title = z.string().max(300)
 type Handler = (req: Request, res: Response, userId: string) => Promise<unknown>
 const handle = (run: Handler) => async (req: Request, res: Response, next: NextFunction) => { try { await run(req, res, req.userId!) } catch (error) { next(error) } }
 
-export const listBoards = handle(async (req, res, userId) => res.json(await boards.list(userId, req.query.scope === 'trash' ? 'trash' : 'all')))
+export const listBoards = handle(async (req, res, userId) => res.json(req.query.fields === 'meta' ? await boards.names(userId) : await boards.list(userId, req.query.scope === 'trash' ? 'trash' : 'all')))
 export const createBoard = handle(async (req, res, userId) => {
   const body = z.object({ id: z.string().uuid().optional(), title: title.default('') }).parse(req.body)
   res.status(201).json(await boards.create(userId, body.title, body.id))

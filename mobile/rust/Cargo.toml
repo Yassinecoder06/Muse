@@ -1,0 +1,17 @@
+[package]
+name = "muse_draw"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "The drawing engine of Muse's boards on the phone"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "cdylib", "rlib"] # native_toolchain_rust wants the first two
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

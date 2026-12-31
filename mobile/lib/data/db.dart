@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io' show pid;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'board/element.dart';
 
 /// A change waiting to reach Muse.
 class Op {
@@ -40,7 +41,7 @@ class Db {
     // On the first start the background may be creating the same file.
     return Db(await _write(() => f.openDatabase(file,
         options: OpenDatabaseOptions(
-            version: 1,
+            version: 2,
             // The background runs in its own isolate. Sharing one connection
             // with it would let one side's transaction block the other forever.
             singleInstance: false,
@@ -52,8 +53,16 @@ class Db {
               await db.execute('CREATE TABLE items (kind TEXT, id TEXT, json TEXT NOT NULL, PRIMARY KEY (kind, id))');
               await db.execute('CREATE TABLE outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, method TEXT, path TEXT, body TEXT, kind TEXT, id TEXT)');
               await db.execute('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)');
+              await db.execute(_elements);
+            },
+            onUpgrade: (db, from, _) async {
+              if (from < 2) await db.execute(_elements); // boards came with 1.4
             }))));
   }
+
+  /// One row for each thing on a board: a stroke writes only itself, and no row
+  /// gets near the 2 MB that Android can read at once.
+  static const _elements = 'CREATE TABLE elements (board TEXT, id TEXT, json TEXT NOT NULL, PRIMARY KEY (board, id))';
 
   Future<List<Map<String, dynamic>>> items(String kind) async =>
       [for (final row in await _db.query('items', where: 'kind = ?', whereArgs: [kind])) jsonDecode(row['json'] as String) as Map<String, dynamic>];
@@ -148,10 +157,89 @@ class Db {
         }
       });
 
+  // ---- boards -------------------------------------------------------------
+
+  Future<List<El>> elements(String board) async => [for (final row in await _db.query('elements', where: 'board = ?', whereArgs: [board])) El(jsonDecode(row['json'] as String) as Map<String, dynamic>)];
+
+  static const _patchSize = 200 * 1024; // of a waiting change, before the next one begins
+
+  /// Stores what was drawn and what to tell Muse. Drawing on goes into the
+  /// change that is still waiting, so an hour offline is a few requests.
+  Future<bool> draw(String board, List<El> put, List<String> remove, String now) => _tx((tx) async {
+        final row = (await tx.query('items', where: "kind = 'board' AND id = ?", whereArgs: [board])).firstOrNull;
+        if (row == null) return false; // deleted elsewhere
+        await _patch(tx, board, put, remove);
+        await _describe(tx, board, {...jsonDecode(row['json'] as String) as Map<String, dynamic>, 'updated_at': now});
+        final sending = (await tx.query('settings', where: "key = 'sending'")).firstOrNull?['value'], last = (await tx.query('outbox', where: "kind = 'board' AND id = ?", whereArgs: [board], orderBy: 'seq DESC', limit: 1)).firstOrNull;
+        final body = {for (final e in put) e.id: e.json}, gone = {...remove};
+        // Only the last change of all: a card must not reach Muse before its task.
+        final end = (await tx.query('outbox', columns: ['seq'], orderBy: 'seq DESC', limit: 1)).firstOrNull?['seq'];
+        if (last != null && last['method'] == 'PATCH' && last['seq'] == end && sending != '${last['seq']}' && (last['body'] as String).length < _patchSize) {
+          final old = jsonDecode(last['body'] as String) as Map<String, dynamic>;
+          final all = {for (final e in (old['put'] as List).cast<Map<String, dynamic>>()) if (!gone.contains(e['id'])) e['id'] as String: e, ...body};
+          await tx.update('outbox', {'body': jsonEncode({'put': [...all.values], 'remove': [...{...(old['remove'] as List).cast<String>(), ...gone}.difference(all.keys.toSet())]})}, where: 'seq = ?', whereArgs: [last['seq']]);
+        } else {
+          await tx.insert('outbox', {'method': 'PATCH', 'path': '/boards/$board/scene', 'body': jsonEncode({'put': [...body.values], 'remove': [...gone]}), 'kind': 'board', 'id': board});
+        }
+        return true;
+      });
+
+  static Future<void> _patch(Transaction tx, String board, Iterable<El> put, Iterable<String> remove) async {
+    final batch = tx.batch();
+    for (final e in put) {
+      batch.insert('elements', {'board': board, 'id': e.id, 'json': jsonEncode(e.json)}, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    for (final id in remove) {
+      batch.delete('elements', where: 'board = ? AND id = ?', whereArgs: [board, id]);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  /// The row of the list, with the words on the board for search.
+  static Future<void> _describe(Transaction tx, String board, Map<String, dynamic> json) async {
+    final rows = await tx.query('elements', columns: ['json'], where: 'board = ?', whereArgs: [board]);
+    final text = boardText([for (final r in rows) if ((r['json'] as String).contains('"text":')) El(jsonDecode(r['json'] as String) as Map<String, dynamic>)]);
+    await tx.insert('items', {'kind': 'board', 'id': board, 'json': jsonEncode({...json, 'text': text, 'count': rows.length}..remove('elements'))}, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// A board as Muse has it, with what still waits here drawn over it.
+  Future<void> receiveBoard(Map<String, dynamic> json) => _tx((tx) async {
+        final id = json['id'] as String, waiting = [for (final r in await tx.query('outbox', where: "kind = 'board' AND id = ?", whereArgs: [id], orderBy: 'seq')) _op(r)];
+        if (waiting.any((op) => op.method == 'DELETE')) return;
+        await tx.delete('elements', where: 'board = ?', whereArgs: [id]);
+        await _patch(tx, id, [for (final e in json['elements'] as List) El(e as Map<String, dynamic>)], const []);
+        var title = json['title'];
+        for (final op in waiting) {
+          if (op.method == 'PUT') title = op.body!['title'];
+          if (op.method == 'PATCH') await _patch(tx, id, [for (final e in op.body!['put'] as List) El(e as Map<String, dynamic>)], (op.body!['remove'] as List).cast<String>());
+        }
+        await _describe(tx, id, {...json, 'title': title});
+      });
+
+  Future<void> boardRevision(String id, int revision) => _tx((tx) async {
+        final row = (await tx.query('items', where: "kind = 'board' AND id = ?", whereArgs: [id])).firstOrNull;
+        if (row != null) await tx.update('items', {'json': jsonEncode({...jsonDecode(row['json'] as String) as Map<String, dynamic>, 'revision': revision})}, where: "kind = 'board' AND id = ?", whereArgs: [id]);
+      });
+
+  /// Forgets the boards Muse no longer lists, except those with changes waiting
+  /// here. What was drawn on a board stays as long as a change still names it.
+  Future<void> keepBoards(Set<String> listed) => _tx((tx) async {
+        final waiting = {for (final r in await tx.query('outbox', columns: ['id'], where: "kind = 'board'")) r['id'] as String};
+        for (final r in await tx.query('items', columns: ['id'], where: "kind = 'board'")) {
+          final id = r['id'] as String;
+          if (!listed.contains(id) && !waiting.contains(id)) await tx.delete('items', where: "kind = 'board' AND id = ?", whereArgs: [id]);
+        }
+        final known = {for (final r in await tx.query('items', columns: ['id'], where: "kind = 'board'")) r['id'] as String, ...waiting};
+        for (final r in await tx.query('elements', columns: ['board'], distinct: true)) {
+          if (!known.contains(r['board'])) await tx.delete('elements', where: 'board = ?', whereArgs: [r['board']]);
+        }
+      });
+
   /// Signing out leaves nothing of the owner on the phone.
   Future<void> clear() => _tx((tx) async {
         await tx.delete('items');
         await tx.delete('outbox');
+        await tx.delete('elements');
         await tx.delete('settings');
       });
 }
