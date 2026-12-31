@@ -19,6 +19,12 @@ export const boards = {
     if (error) throw error
     return (data ?? []).map(open)
   },
+  /** Without what is drawn on them, for the phone: it fetches only boards with a new revision. */
+  async names(userId: string): Promise<Omit<Board, 'elements'>[]> {
+    const { data, error } = await db.from('boards').select('id,title,revision,deleted_at,created_at,updated_at').eq('user_id', userId).is('deleted_at', null).order('updated_at', { ascending: false })
+    if (error) throw error
+    return (data ?? []).map((row: any) => ({ ...row, title: decryptIfPresent(userId, row.title) ?? '' }))
+  },
   async get(userId: string, id: string): Promise<Board> {
     const { data, error } = await db.from('boards').select(COLUMNS).eq('id', id).eq('user_id', userId).maybeSingle()
     if (error) throw error

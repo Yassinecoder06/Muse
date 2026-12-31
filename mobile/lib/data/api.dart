@@ -41,8 +41,13 @@ class Api {
     try {
       final request = http.Request(method, Uri.parse('$server/api$path'))..headers.addAll(_headers);
       if (body != null) {
-        request.headers['Content-Type'] = 'application/json';
-        request.body = jsonEncode(body);
+        if (body is Uint8List) {
+          request.headers['Content-Type'] = 'image/${body.length > 3 && body[0] == 0x89 ? 'png' : body.length > 3 && body[0] == 0x47 ? 'gif' : body.length > 3 && body[0] == 0x52 ? 'webp' : 'jpeg'}';
+          request.bodyBytes = body;
+        } else {
+          request.headers['Content-Type'] = 'application/json';
+          request.body = jsonEncode(body);
+        }
       }
       response = await http.Response.fromStream(await _http.send(request).timeout(const Duration(seconds: 20))).timeout(const Duration(seconds: 30));
     } catch (_) {

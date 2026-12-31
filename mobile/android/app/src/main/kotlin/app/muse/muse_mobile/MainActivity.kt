@@ -2,6 +2,7 @@ package app.muse.muse_mobile
 
 import android.app.NotificationManager
 import android.app.UiModeManager
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Intent
 import android.media.RingtoneManager
@@ -10,9 +11,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /** What Flutter cannot do itself: lock-screen alarms, system settings pages, ringtones, sharing. */
 class MainActivity : FlutterActivity() {
@@ -82,6 +85,21 @@ class MainActivity : FlutterActivity() {
                     "openUrl" -> {
                         val url = Uri.parse(call.arguments as String)
                         result.success(url.scheme in listOf("https", "http") && open(Intent(Intent.ACTION_VIEW, url)))
+                    }
+                    "sharePicture" -> {
+                        // Only the last one is kept, where nothing else of the app can be read.
+                        val folder = File(cacheDir, "shared").apply { deleteRecursively(); mkdirs() }
+                        val file = File(folder, call.argument<String>("name")!!.replace('/', ' ')).apply { writeBytes(call.argument<ByteArray>("png")!!) }
+                        val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.shared", file)
+                        val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        send.clipData = ClipData.newRawUri(null, uri) // shows it in the share menu
+                        result.success(open(Intent.createChooser(send, null)))
+                    }
+                    "forgetPictures" -> {
+                        // The picker leaves its copies here: scaled_…, camera files, and one folder per picture.
+                        val copy = Regex("scaled_.*|.*\\.(jpe?g|png|webp|gif|heic)|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", RegexOption.IGNORE_CASE)
+                        cacheDir.listFiles()?.filter { copy.matches(it.name) || it.name == "shared" && call.argument<Boolean>("shared") == true }?.forEach { it.deleteRecursively() }
+                        result.success(true)
                     }
                     "soundName" -> result.success(
                         try { RingtoneManager.getRingtone(this@MainActivity, Uri.parse(call.arguments as String))?.getTitle(this@MainActivity) } catch (e: Exception) { null }

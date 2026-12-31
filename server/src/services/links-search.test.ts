@@ -22,6 +22,11 @@ test('boards and links against a real database', { skip: !process.env.PGHOST && 
     const [row] = await sql('select title, scene from boards where id = $1', [board.id])
     assert.ok(!row.title.includes('Secret') && !row.scene.includes('Hidden'))
   })
+  await t.test('the phone gets names and revisions without the drawings, and nobody else gets them', async () => {
+    const [named, ...rest] = await boards.names(user)
+    assert.deepEqual([named.title, named.revision, 'elements' in named, 'scene' in named, 'user_id' in named, rest.length], ['Secret name', 2, false, false, false, 0])
+    assert.deepEqual(await boards.names(other), [])
+  })
   await t.test('several writers at once all keep their shape', async () => {
     await Promise.all(Array.from({ length: 6 }, (_, i) => boards.change(user, board.id, now => agentPatch(now, [{ type: 'ellipse', id: `w${i}` }]).patch)))
     assert.equal((await boards.get(user, board.id)).elements.length, 7)

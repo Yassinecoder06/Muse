@@ -255,6 +255,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) Navigator.pop(context);
     await Phone.call<void>('stopListening');
     await widget.store.signOut();
+    await Phone.call<bool>('forgetPictures', {'shared': true});
   }
 
   @override
