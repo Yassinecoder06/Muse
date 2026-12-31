@@ -47,7 +47,7 @@ export class McpDispatcher {
   constructor(private readonly deps: DispatchDeps) {}
 
   async call(identity: McpIdentity, mode: ApprovalMode, tool: MuseTool, args: Record<string, unknown>, timezone: string): Promise<DispatchOutcome> {
-    const ctx: ToolContext = { userId: identity.userId, timezone }
+    const ctx: ToolContext = { userId: identity.userId, timezone, scopes: identity.scopes }
     try {
       const outcome = tool.risk === 'destructive'
         ? await this.destructive(identity, mode, tool, args, timezone)

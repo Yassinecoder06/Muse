@@ -52,14 +52,17 @@ export function GraphSidePanel({
   const [isDragging, setIsDragging] = useState(false)
   const isDraggingRef = useRef(false)
 
+  const nodeMeta = allNodesMap.get(nodeId)
+  const isNote = !nodeMeta || !['board', 'task', 'event', 'day'].includes(nodeMeta.kind)
+
   // Fetch full note content
   const noteQuery = useQuery({
+    enabled: isNote,
     queryKey: ['note', nodeId],
     queryFn: () => api.getNote(nodeId),
     staleTime: 30_000
   })
 
-  const nodeMeta = allNodesMap.get(nodeId)
   const fullNote = noteQuery.data
 
   // Resizable drag handle
@@ -154,10 +157,10 @@ export function GraphSidePanel({
             type="button"
             className="graph-open-editor-btn"
             onClick={() => onOpenNote(nodeId)}
-            title="Open in editor"
+            title={isNote ? 'Open in editor' : 'Open'}
           >
             <ExternalLink size={13} />
-            <span>Open in editor</span>
+            <span>{isNote ? 'Open in editor' : 'Open'}</span>
           </button>
           <button
             type="button"
@@ -201,7 +204,7 @@ export function GraphSidePanel({
         </div>
 
         {/* Note body preview */}
-        {noteQuery.isLoading ? (
+        {!isNote ? null : noteQuery.isLoading ? (
           <div className="graph-note-body" style={{ color: '#7d8f89', fontStyle: 'italic' }}>
             Loading note content…
           </div>
@@ -219,8 +222,19 @@ export function GraphSidePanel({
         {/* Linked notes */}
         <section className="graph-linked-section">
           <h4>
-            <Link2 size={13} /> Linked Notes
+            <Link2 size={13} /> Connected
           </h4>
+
+          {linked.linked.length > 0 && (
+            <div className="graph-linked-list" style={{ marginBottom: 12 }}>
+              {linked.linked.map(node => (
+                <button key={node.id} type="button" className="graph-linked-card" onClick={() => onSelectLinkedNode(node.id)}>
+                  <div className="graph-linked-info"><span className="graph-linked-card-title">{node.title}</span></div>
+                  <span className={`graph-kind-badge ${node.kind}`}>{node.kind}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Similar meaning */}
           {linked.similar.length > 0 && (
@@ -300,9 +314,9 @@ export function GraphSidePanel({
             </div>
           )}
 
-          {linked.similar.length === 0 && linked.byTag.length === 0 && (
+          {linked.linked.length === 0 && linked.similar.length === 0 && linked.byTag.length === 0 && (
             <div style={{ fontSize: '12px', color: '#7d8f89', fontStyle: 'italic', padding: '6px 0' }}>
-              No connected notes yet. Add tags or related ideas to link them.
+              Nothing connected yet. Link it to a note, board, task or event, or add tags.
             </div>
           )}
         </section>

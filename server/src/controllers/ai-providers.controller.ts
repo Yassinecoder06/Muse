@@ -5,6 +5,7 @@ import { BUILTIN_MODELS, discoverModels, DiscoveryError, localOllamaUrl } from '
 import { generate } from '../services/providers/llm.js'
 import { embed, speech, VOICE_SUGGESTIONS, edgeSpeech } from '../services/providers/media.js'
 import { routeFor } from '../services/providers/router.js'
+import { embedLocally } from '../services/providers/local-embedding.js'
 import { vectors } from '../services/vector.service.js'
 import { normalizeBaseUrl } from '../utils/url-guard.js'
 import { KIND_LABEL, NEEDS_KEY, PROVIDER_KINDS, makeRef, type Capability, type Provider, type ProviderKind } from '../services/providers/types.js'
@@ -138,7 +139,7 @@ export async function savePreferences(req: Request, res: Response, next: NextFun
     const previous = await providerRepository.preferences(user(req))
     await providerRepository.savePreferences(user(req), { chat: body.chat, embedding: body.embedding, tts: body.tts, tts_voice: body.ttsVoice, stt: body.stt })
     // New embedding model = new vector space: rebuild the index in the background.
-    if ((previous.embedding || null) !== (body.embedding || null)) void vectors.reindexUser(user(req))
+    if ((previous.embedding ?? 'builtin:local') !== (body.embedding ?? 'builtin:local')) void vectors.reindexUser(user(req))
     res.json(await state(user(req)))
   } catch (error) { next(error) }
 }
@@ -155,6 +156,8 @@ export async function testModel(req: Request, res: Response, next: NextFunction)
         const audio = await edgeSpeech('Beep boop, this is Bip.')
         return ok(`Spoke a test sentence (${Math.round(audio.data.length / 1024)} KB).`)
       }
+      if (ref === 'builtin:local') return ok(`Runs inside Muse; returned a ${(await embedLocally('Muse test'))[0].length}-dimension vector.`)
+      if (ref === 'builtin:none') return ok('Search by meaning is off; Muse matches words.')
       if (ref === 'builtin:default') return ok('Uses the embedding model found on local Ollama.')
       const route = await routeFor(user(req), ref)
       if (!route) return res.status(400).json({ ok: false, error: 'That model is not available. Fetch models and pick again.' })

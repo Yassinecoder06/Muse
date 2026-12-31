@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
 import { RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import type { GraphFiltersState, NodeKindFilter, UpdatedRangeFilter } from '../services/graph-filters'
-import { getTagCounts } from '../services/graph-filters'
+import { ALL_KINDS, getTagCounts } from '../services/graph-filters'
 import type { GraphNode } from '../types'
+
+const KIND_NAMES: Record<NodeKindFilter, string> = { note: 'Notes', specialized: 'Specialized', research: 'Research', board: 'Boards', task: 'Tasks', event: 'Events', day: 'Days' }
 
 export interface GraphFiltersPanelProps {
   filters: GraphFiltersState
@@ -24,15 +26,9 @@ export function GraphFiltersPanel({
   const tagCounts = useMemo(() => getTagCounts(allNodes), [allNodes])
 
   const kindCounts = useMemo(() => {
-    let note = 0
-    let specialized = 0
-    let research = 0
-    for (const n of allNodes) {
-      if (n.kind === 'research') research++
-      else if (n.kind === 'specialized') specialized++
-      else note++
-    }
-    return { note, specialized, research }
+    const counts: Record<string, number> = {}
+    for (const n of allNodes) counts[n.kind] = (counts[n.kind] ?? 0) + 1
+    return counts
   }, [allNodes])
 
   function toggleKind(kind: NodeKindFilter) {
@@ -79,29 +75,13 @@ export function GraphFiltersPanel({
       <div className="graph-filters-body">
         {/* Node Kind */}
         <section className="graph-filter-section">
-          <h4>Note Kind</h4>
+          <h4>Show</h4>
           <div className="graph-chip-grid">
-            <button
-              type="button"
-              className={`graph-chip ${filters.kinds.includes('note') ? 'active' : ''}`}
-              onClick={() => toggleKind('note')}
-            >
-              Notes <span className="graph-chip-count">({kindCounts.note})</span>
-            </button>
-            <button
-              type="button"
-              className={`graph-chip ${filters.kinds.includes('specialized') ? 'active' : ''}`}
-              onClick={() => toggleKind('specialized')}
-            >
-              Specialized <span className="graph-chip-count">({kindCounts.specialized})</span>
-            </button>
-            <button
-              type="button"
-              className={`graph-chip ${filters.kinds.includes('research') ? 'active' : ''}`}
-              onClick={() => toggleKind('research')}
-            >
-              Research <span className="graph-chip-count">({kindCounts.research})</span>
-            </button>
+            {ALL_KINDS.map(kind => (
+              <button key={kind} type="button" className={`graph-chip ${filters.kinds.includes(kind) ? 'active' : ''}`} onClick={() => toggleKind(kind)}>
+                {KIND_NAMES[kind]} <span className="graph-chip-count">({kindCounts[kind] ?? 0})</span>
+              </button>
+            ))}
           </div>
         </section>
 
@@ -285,7 +265,7 @@ export function GraphFiltersPanel({
                 value={filters.colorBy}
                 onChange={e => setFilters(prev => ({ ...prev, colorBy: e.target.value as any }))}
               >
-                <option value="kind">Kind (Note / Specialized / Research)</option>
+                <option value="kind">Kind (note, board, task…)</option>
                 <option value="tag">First tag</option>
                 <option value="age">Age (Recent to Older)</option>
               </select>

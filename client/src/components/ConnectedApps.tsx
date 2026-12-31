@@ -19,12 +19,7 @@ import {
   DEFAULT_SCOPES,
   MODE_EXPLANATIONS,
   SCOPE_DESCRIPTIONS,
-  buildChatGptSnippet,
-  buildClaudeAiSnippet,
-  buildClaudeCodeSnippet,
-  buildClaudeDesktopSnippet,
-  buildCursorSnippet,
-  buildGeminiCliSnippet,
+  MCP_CLIENTS,
   formatExpiresIn,
   formatRelativeTime,
   isPersonalTokenClient,
@@ -48,7 +43,6 @@ export interface ConnectedAppsProps {
   onToast: (message: string) => void
 }
 
-type SnippetTab = 'claude_ai' | 'chatgpt' | 'claude_code' | 'cursor' | 'claude_desktop' | 'gemini_cli'
 
 export function ConnectedApps({ onToast }: ConnectedAppsProps) {
   const [loading, setLoading] = useState(true)
@@ -60,7 +54,7 @@ export function ConnectedApps({ onToast }: ConnectedAppsProps) {
   const [activity, setActivity] = useState<McpActivityRow[]>([])
 
   // Snippets
-  const [activeSnippetTab, setActiveSnippetTab] = useState<SnippetTab>('claude_ai')
+  const [activeSnippetTab, setActiveSnippetTab] = useState('claude_code')
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
   // Trust Mode Confirmation
@@ -315,14 +309,8 @@ export function ConnectedApps({ onToast }: ConnectedAppsProps) {
   const patTokens = tokens.filter(t => t.type === 'pat' && !t.revoked_at)
   const pendingApprovalsCount = approvals.length
 
-  const snippetCode: Record<SnippetTab, string> = {
-    claude_ai: buildClaudeAiSnippet(mcpUrl),
-    chatgpt: buildChatGptSnippet(mcpUrl),
-    claude_code: buildClaudeCodeSnippet(mcpUrl),
-    cursor: buildCursorSnippet(mcpUrl),
-    claude_desktop: buildClaudeDesktopSnippet(mcpUrl),
-    gemini_cli: buildGeminiCliSnippet(mcpUrl)
-  }
+  const client = MCP_CLIENTS.find(item => item.id === activeSnippetTab) ?? MCP_CLIENTS[0]
+  const snippet = client.snippet(mcpUrl)
 
   if (loading) {
     return (
@@ -344,7 +332,7 @@ export function ConnectedApps({ onToast }: ConnectedAppsProps) {
             Streamable HTTP Endpoint
           </span>
           <small style={{ color: 'var(--st-muted)', fontSize: '11px', display: 'block', marginBottom: 8 }}>
-            Public connector endpoint for claude.ai, ChatGPT, Claude Code, Cursor, and Gemini CLI.
+            The address for every AI app below.
           </small>
         </div>
 
@@ -366,46 +354,46 @@ export function ConnectedApps({ onToast }: ConnectedAppsProps) {
           <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--st-muted)', display: 'block', marginBottom: 6 }}>
             Quick Setup Snippets:
           </span>
-          <div className="snippet-tabs">
-            {(
-              [
-                ['claude_ai', 'claude.ai'],
-                ['chatgpt', 'ChatGPT'],
-                ['claude_code', 'Claude Code'],
-                ['cursor', 'Cursor'],
-                ['claude_desktop', 'Claude Desktop'],
-                ['gemini_cli', 'Gemini CLI']
-              ] as [SnippetTab, string][]
-            ).map(([tabId, label]) => (
-              <button
-                key={tabId}
-                type="button"
-                className={`snippet-tab-btn ${activeSnippetTab === tabId ? 'active' : ''}`}
-                onClick={() => setActiveSnippetTab(tabId)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {(['Command line', 'Editors & desktop', 'Web apps'] as const).map(group => (
+            <div key={group} className="snippet-tabs" role="group" aria-label={group}>
+              <small>{group}</small>
+              {MCP_CLIENTS.filter(item => item.group === group).map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`snippet-tab-btn ${client.id === item.id ? 'active' : ''}`}
+                  aria-pressed={client.id === item.id}
+                  onClick={() => setActiveSnippetTab(item.id)}
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+          ))}
         </div>
 
+        <p className="snippet-where">
+          {client.where}
+          {snippet.includes('muse_mcp_YOUR_TOKEN') && ' Replace muse_mcp_YOUR_TOKEN with a token you create below.'}
+          {client.id === 'vscode' && ' Create the token below.'}
+        </p>
         <div className="snippet-body">
           <div className="snippet-copy-overlay">
             <button
               type="button"
               className="connector-copy-btn"
-              onClick={() => copyToClipboard(snippetCode[activeSnippetTab], activeSnippetTab)}
+              onClick={() => copyToClipboard(snippet, client.id)}
               title="Copy snippet"
             >
-              {copiedKey === activeSnippetTab ? (
+              {copiedKey === client.id ? (
                 <Check size={12} style={{ color: 'var(--st-accent)' }} />
               ) : (
                 <Copy size={12} />
               )}
-              <span>{copiedKey === activeSnippetTab ? 'Copied' : 'Copy Snippet'}</span>
+              <span>{copiedKey === client.id ? 'Copied' : 'Copy Snippet'}</span>
             </button>
           </div>
-          <code>{snippetCode[activeSnippetTab]}</code>
+          <code>{snippet}</code>
         </div>
       </div>
       </SettingsCard>

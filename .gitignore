@@ -13,3 +13,5 @@ downloads/
 # Local helper scripts (build/install on phone, diagnostics, tests)
 scripts/*
 !scripts/test_mcp*.sh
+# The built-in search model, downloaded on first use
+server/.models/

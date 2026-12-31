@@ -133,5 +133,7 @@ export const BUILTIN_MODELS: { ref: string; label: string; capability: Capabilit
   { ref: 'builtin:edge', label: 'Edge neural voices (free)', capability: 'tts', description: 'Microsoft Edge online voices, synthesized by the Muse server' },
   { ref: 'builtin:browser', label: 'Browser / phone voice', capability: 'tts', description: 'Speech built into your browser or phone, works offline' },
   { ref: 'builtin:browser', label: 'Browser / phone dictation', capability: 'stt', description: 'Speech recognition built into your browser or phone' },
+  { ref: 'builtin:local', label: 'Muse search model', capability: 'embedding', description: 'Runs on the Muse server, in many languages, without any provider' },
+  { ref: 'builtin:none', label: 'Off (keywords only)', capability: 'embedding', description: 'Search matches words, not meaning' },
   { ref: 'builtin:default', label: 'Local Ollama (automatic)', capability: 'embedding', description: 'The embedding model Muse finds on local Ollama' }
 ]

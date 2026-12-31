@@ -21,6 +21,7 @@ import {
   CheckCircle2,
   RefreshCw,
   ArrowRight,
+  PenTool,
   Image as ImageIcon
 } from 'lucide-react'
 import { api, resolveApiImageSrc } from '../services/api'
@@ -157,6 +158,14 @@ export function ActionCards({ cards, onOpenNote, onNavigate }: ActionCardsProps)
               card={card}
               onNavigate={onNavigate}
             />
+          )
+        }
+        if (card.type === 'board') {
+          return (
+            <button key={`board-${card.id}-${idx}`} type="button" className="action-card board-card" onClick={() => onNavigate?.(`/board/${card.id}`)}>
+              <PenTool size={16} />
+              <span><strong>{card.title}</strong><small>{card.contentSnippet} · Open board</small></span>
+            </button>
           )
         }
         if (card.type === 'note') {

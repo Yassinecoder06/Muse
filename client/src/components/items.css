@@ -1,0 +1,60 @@
+/* Items (notes, boards, tasks, events, days) in lists, and the links between them. */
+.item-icon { flex: none; color: #0c5a45 }
+.item-task { color: #2f6fb5 } .item-event, .item-day { color: #a4570c } .item-board { color: #7048b6 }
+[data-theme=dark] .item-icon { color: #58c79c }
+[data-theme=dark] .item-task { color: #7fb4ea } [data-theme=dark] .item-event, [data-theme=dark] .item-day { color: #e5a663 } [data-theme=dark] .item-board { color: #b99bee }
+.item-text { min-width: 0; flex: 1; display: grid; text-align: left }
+.item-text strong { font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.item-text small { font-size: 12px; color: #66756f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.item-done { text-decoration: line-through; opacity: .65 }
+.item-picker { width: min(620px, 94vw); display: flex; flex-direction: column; max-height: min(620px, 84vh) }
+.item-list { overflow: auto; padding: 6px; display: grid; gap: 1px; align-content: start; min-height: 120px }
+.item-list > button { display: flex; align-items: center; gap: 11px; width: 100%; min-width: 0; padding: 9px 11px; border-radius: 8px; border: 0; background: none }
+.item-list > button:hover, .item-list > button:focus-visible { background: #eef3f1 }
+.item-list em, .link-chip em { font-style: normal; font-size: 11.5px; color: #66756f }
+.item-list p { color: #66756f; font-size: 13.5px; padding: 10px }
+.item-error { color: #b3261e; font-size: 13px; margin: 0; padding: 4px 16px }
+.item-new { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 10px 14px; border-top: 1px solid #e5e8e7; font-size: 13px }
+.item-new > span:first-child { color: #66756f }
+.item-new button, .item-new label { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid #d5dcd9; border-radius: 8px; background: none; font-size: 13px }
+.item-new button:hover { background: #eef3f1 }
+.item-new input { border: 0; background: none; color: inherit; font-size: 13px; color-scheme: light }
+.item-new label input { width: 118px }
+.item-alarm { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #d5dcd9; border-radius: 8px; padding-left: 8px }
+.item-alarm button { border: 0; border-left: 1px solid #d5dcd9; border-radius: 0 7px 7px 0 }
+
+.links-panel { margin: 22px 0 8px }
+.links-panel header { display: flex; align-items: center; gap: 7px; font-size: 13.5px; margin-bottom: 9px }
+.links-list { display: flex; flex-wrap: wrap; gap: 7px }
+.links-panel.compact { margin: 0 }
+.link-chip { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid #dbe2df; border-radius: 9px; background: #fff }
+.link-open { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 9px; border: 0; background: none; border-radius: 8px }
+.link-open:hover { background: #eef3f1 }
+.link-chip .item-text { max-width: 230px } .link-chip .item-text strong { font-size: 13px } .link-chip .item-text small { font-size: 11.5px }
+.link-remove { display: grid; place-items: center; width: 28px; align-self: stretch; border: 0; background: none; color: #66756f }
+.link-remove:hover { color: #b3261e }
+.link-card { font-size: 11px; color: #66756f; padding-right: 9px }
+.link-add { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border: 1px dashed #bcc8c3; border-radius: 9px; background: none; font-size: 13px; color: #4a5a54 }
+.link-add:hover { border-color: #0c5a45; color: #0c5a45 }
+.compact .link-chip em { display: none }
+.compact .link-chip .item-text { max-width: 150px }
+
+[data-theme=dark] .item-text small, [data-theme=dark] .item-list em, [data-theme=dark] .link-chip em, [data-theme=dark] .item-list p, [data-theme=dark] .item-new > span:first-child, [data-theme=dark] .link-card, [data-theme=dark] .link-remove { color: #95a8a2 }
+[data-theme=dark] .item-list > button:hover, [data-theme=dark] .item-list > button:focus-visible, [data-theme=dark] .item-new button:hover, [data-theme=dark] .link-open:hover { background: #222b28 }
+[data-theme=dark] .item-new { border-color: #2c3834 }
+[data-theme=dark] .item-new button, [data-theme=dark] .item-new label, [data-theme=dark] .item-alarm, [data-theme=dark] .link-chip { border-color: #2e3b37 }
+[data-theme=dark] .item-new input { color-scheme: dark }
+[data-theme=dark] .link-chip { background: #1c2321 }
+[data-theme=dark] .link-add { border-color: #3a4a45; color: #a2b7b0 }
+[data-theme=dark] .link-add:hover { border-color: #58c79c; color: #58c79c }
+[data-theme=dark] .item-error { color: #ff9d95 }
+.command-results { max-height: min(460px, 60vh); overflow: auto } .command-results > p { color: #66756f; font-size: 13.5px; padding: 6px 12px } .command-results em { font-style: normal; font-size: 11.5px; color: #66756f } .command-results > button:focus-visible { outline: 2px solid #1f9d70; outline-offset: -2px }
+[data-theme=dark] .command-results > p, [data-theme=dark] .command-results em { color: #95a8a2 }
+.task-found { box-shadow: inset 3px 0 #1f9d70 }
+.calendar-day-agenda > .links-panel { margin: 4px 0 12px }
+.alarm-links { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin: 4px 0 12px }
+.alarm-links button { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px }
+.action-card.board-card { display: flex; align-items: center; gap: 11px; text-align: left; width: 100% }
+.board-card span { display: grid; min-width: 0 } .board-card small { color: #66756f } [data-theme=dark] .board-card small { color: #95a8a2 }
+.also-found { margin: 0 0 22px } .also-found h3 { font-size: 13.5px; font-weight: 600; margin: 0 0 9px }
+.alarm-links .item-icon { color: inherit !important }

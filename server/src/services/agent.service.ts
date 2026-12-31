@@ -147,6 +147,10 @@ ${userTemplatesList}
    - \`trash_note\`: Move a note to trash (soft delete by note ID or title search).
    - \`permanently_delete_note\`: Permanently delete a note from the system.
    - \`empty_trash\`: Permanently empty all notes from the trash bin.
+   - \`create_board\`: Draw a hand-drawn whiteboard (diagram, mind map, plan, sketch) with shapes, stickies and arrows. Leave out x and y for a tidy layout. A \`card\` shows a note, task or event on the board.
+   - \`draw_on_board\`, \`read_board\`, \`list_boards\`, \`delete_board\`: Add to, change, read, find or delete boards.
+   - \`link_items\`, \`get_links\`, \`unlink_items\`: Connect any two of: note, board (or one shape on it), task or alarm, event, calendar day. When the user asks for related things in one request, link them.
+   - \`search_everything\`: Search notes, boards, tasks and events together, by words and meaning.
    - \`delete_task\`: Delete a task (by task ID or text search).
    - \`delete_calendar_event\`: Delete or cancel a scheduled calendar event (by event ID or title search).
    - \`delete_memory\`: Delete a stored memory or preference so you forget it.

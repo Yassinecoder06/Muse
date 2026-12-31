@@ -222,7 +222,7 @@ All API endpoints are mounted under `/api` (e.g. `http://localhost:8080/api`).
 * **Auth Required:** Yes
 
 ### `DELETE /api/notes/:id/permanent`
-* **Description:** Permanently deletes a note from PostgreSQL and cleans up its vector embedding from Qdrant.
+* **Description:** Permanently deletes a note from PostgreSQL and its search vectors.
 * **Auth Required:** Yes
 
 ### `POST /api/notes/bulk-trash`
@@ -297,7 +297,7 @@ All API endpoints are mounted under `/api` (e.g. `http://localhost:8080/api`).
 ## 6. Knowledge Graph
 
 ### `GET /api/graph`
-* **Description:** Computes graph topology across notes. Creates node elements for notes and generates edges based on vector cosine similarity in Qdrant and shared tags.
+* **Description:** Computes graph topology across notes. Creates node elements for notes and generates edges based on cosine similarity of the stored search vectors and shared tags.
 * **Auth Required:** Yes
 * **Response (200 OK):**
 ```json
@@ -423,7 +423,7 @@ All API endpoints are mounted under `/api` (e.g. `http://localhost:8080/api`).
 * **Response (202 Accepted):** AI job descriptor for polling.
 
 ### `POST /api/chat/search`
-* **Description:** RAG semantic search. Queries Qdrant vectors across all user notes, retrieves matching notes, and cites them in the response.
+* **Description:** RAG semantic search. Searches the stored vectors of all user notes, retrieves matching notes, and cites them in the response.
 * **Request Body:** `{ question: string, history?: HistoryItem[] }`
 
 ### `POST /api/ai/stream`

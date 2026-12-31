@@ -3,6 +3,7 @@ import type { AiJob, GraphData, Note, NoteInput, Task, CalendarEvent, DetectionR
 import type { SpecializedCategory } from '../types'
 import type { CustomTemplate } from './templates'
 import type { Activity } from './insights'
+import type { Board, Item, ItemLink, ItemRef, Patch, SearchHit } from './board/types'
 import { activeVaultUser, decryptNote, encryptNote, encryptRecord, newSecureNote } from './vault'
 import type { VaultRecord, SecureNote } from './vault'
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
@@ -434,6 +435,22 @@ export const api = {
   /** `done_for`: which day of a repeating task was finished. */
   updateTask: (id: string, data: Partial<Task> & { done_for?: string }) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteTask: (id: string) => request<void>(`/tasks/${id}`, { method: 'DELETE' }),
+
+  // Boards, links between items, and search over everything
+  listBoards: (scope: 'all' | 'trash' = 'all') => request<Board[]>(`/boards${scope === 'trash' ? '?scope=trash' : ''}`),
+  createBoard: (title = '') => request<Board>('/boards', { method: 'POST', body: JSON.stringify({ title }) }),
+  /** With `since`, undefined means nothing changed after that revision. */
+  getBoard: (id: string, since?: number) => request<Board | undefined>(`/boards/${id}${since === undefined ? '' : `?since=${since}`}`),
+  renameBoard: (id: string, title: string) => request<Board>(`/boards/${id}`, { method: 'PUT', body: JSON.stringify({ title }) }),
+  patchBoard: (id: string, patch: Patch, leaving = false) => request<{ revision: number }>(`/boards/${id}/scene`, { method: 'PATCH', body: JSON.stringify(patch), keepalive: leaving }),
+  trashBoard: (id: string) => request<void>(`/boards/${id}`, { method: 'DELETE' }),
+  restoreBoard: (id: string) => request<void>(`/boards/${id}/restore`, { method: 'POST' }),
+  deleteBoard: (id: string) => request<void>(`/boards/${id}/permanent`, { method: 'DELETE' }),
+  listLinks: (ref: ItemRef) => request<ItemLink[]>(`/links?kind=${ref.kind}&id=${ref.id}`),
+  addLink: (from: ItemRef, to: ItemRef, elementId?: string | null) => request<{ id: string }>('/links', { method: 'POST', body: JSON.stringify({ from, to, element_id: elementId }) }),
+  removeLink: (id: string) => request<void>(`/links/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  readItems: (items: ItemRef[]) => request<Item[]>('/items', { method: 'POST', body: JSON.stringify({ items }) }),
+  searchAll: (query: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(query)}`),
 
   // Muse for Android
   phone: () => request<{ name: string; seenAt: string; instant: boolean } | null>('/phone'),

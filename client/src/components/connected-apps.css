@@ -66,6 +66,8 @@
 .connector-copy-btn:hover, .snippet-tab-btn:hover { border-color: var(--st-accent); color: var(--st-accent); background: var(--st-accent-soft); }
 .connector-copy-btn:disabled { opacity: .55; cursor: not-allowed; }
 .snippet-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
+.snippet-tabs small { flex: 0 0 100%; margin-top: 4px; font-size: 11px; color: var(--st-muted); }
+.snippet-where { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--st-muted); overflow-wrap: anywhere; }
 .snippet-tab-btn { padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .snippet-tab-btn.active { background: var(--st-accent-soft); border-color: var(--st-accent); color: var(--st-accent); }
 .snippet-body {

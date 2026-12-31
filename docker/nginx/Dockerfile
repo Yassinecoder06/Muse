@@ -1,14 +1,17 @@
-FROM node:22-alpine AS client-build
+FROM node:22-slim AS client-build
 
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 COPY client/package.json client/package.json
 COPY server/package.json server/package.json
-RUN npm config set fetch-retries 5 && \
+# The cache keeps finished downloads, so a build cut off by a bad connection goes on
+# where it stopped.
+RUN --mount=type=cache,id=muse-npm,target=/root/.npm \
+    npm config set fetch-retries 5 && \
     npm config set fetch-retry-mintimeout 20000 && \
     npm config set fetch-retry-maxtimeout 120000 && \
-    npm ci
+    npm ci --prefer-offline -w client
 
 COPY client client
 

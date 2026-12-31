@@ -1,0 +1,76 @@
+/* Boards. --bs-*: lines and text, --bf-*: fills. */
+.board-page, .boards-page {
+  --board-bg: #fbfcfb; --board-dots: #cdd6d2; --board-line: #dbe2df; --board-ui: #fff; --board-hover: #eef3f1; --board-soft: #5d6c67; --board-on: #0c5a45; --board-on-bg: #dcefe7;
+  --bs-ink: #1a2522; --bs-gray: #6b7773; --bs-red: #c92f2f; --bs-orange: #c55a11; --bs-yellow: #a47700; --bs-green: #24804c; --bs-teal: #0c7a78; --bs-blue: #2563b8; --bs-purple: #7048b6; --bs-pink: #b8336f;
+  --bf-ink: #c9d1ce; --bf-gray: #e9edeb; --bf-red: #ffdad6; --bf-orange: #ffe1c7; --bf-yellow: #fff0a8; --bf-green: #d1f1da; --bf-teal: #c9efec; --bf-blue: #d5e6fd; --bf-purple: #e8defb; --bf-pink: #fcdbe8;
+  --card-bg: #fff; --card-label: #5d6c67; --card-note: #0c5a45; --card-task: #2f6fb5; --card-event: #a4570c; --card-board: #7048b6;
+}
+[data-theme=dark] .board-page, [data-theme=dark] .boards-page {
+  --board-bg: #131917; --board-dots: #33403b; --board-line: #2c3834; --board-ui: #1c2321; --board-hover: #263230; --board-soft: #a2b7b0; --board-on: #7ddcb6; --board-on-bg: #1f4336;
+  --bs-ink: #e8eeec; --bs-gray: #9aa8a3; --bs-red: #ff8f87; --bs-orange: #ffa968; --bs-yellow: #eccb55; --bs-green: #74d498; --bs-teal: #5fd2cc; --bs-blue: #86b6fb; --bs-purple: #bfa1f5; --bs-pink: #f994bd;
+  --bf-ink: #46524e; --bf-gray: #2b3532; --bf-red: #562724; --bf-orange: #553318; --bf-yellow: #4d4113; --bf-green: #1d4a2e; --bf-teal: #154846; --bf-blue: #1e3c66; --bf-purple: #3d2d63; --bf-pink: #552740;
+  --card-bg: #1c2321; --card-label: #a2b7b0; --card-note: #58c79c; --card-task: #7fb4ea; --card-event: #e5a663; --card-board: #b99bee;
+}
+.board-page { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--board-bg) }
+.board-top { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--board-line); background: var(--board-ui) }
+.board-title { flex: 0 1 380px; min-width: 60px; border: 1px solid transparent; border-radius: 7px; background: none; color: inherit; padding: 6px 8px; font-weight: 600; font-size: 15px }
+.board-title:hover, .board-title:focus { border-color: var(--board-line); outline: none }
+.board-state { font-size: 12px; color: var(--board-soft) } .board-state.failed { color: var(--bs-red) }
+.board-actions { margin-left: auto; display: flex; gap: 2px }
+.board-actions button, .board-ui button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 34px; height: 34px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 13px }
+.board-actions button:hover:not(:disabled), .board-ui button:hover { background: var(--board-hover) }
+.board-actions button:disabled { opacity: .35; cursor: default }
+.board-page button.on, .board-actions button[aria-pressed=true] { background: var(--board-on-bg); color: var(--board-on) }
+.board-page :is(button, input):focus-visible { outline: 2px solid var(--board-on); outline-offset: 1px }
+.board-notice { display: flex; gap: 10px; align-items: center; justify-content: center; padding: 7px; font-size: 13px; background: var(--bf-yellow) }
+.board-notice button { display: inline-flex; gap: 5px; align-items: center; border: 1px solid currentColor; border-radius: 7px; background: none; padding: 3px 9px }
+.board-body { flex: 1; min-height: 0; display: flex }
+.board-area { position: relative; flex: 1; min-width: 0; overflow: hidden; outline: none }
+.board-svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair }
+.board-svg.tool-select { cursor: default } .board-svg.tool-hand { cursor: grab } .board-svg.tool-hand:active { cursor: grabbing } .board-svg.tool-text { cursor: text }
+.board-frame { fill: none; stroke: var(--board-on); stroke-width: 1.2 }
+.board-handle { fill: var(--board-ui); stroke: var(--board-on); stroke-width: 1.5 }
+.board-handle.nw, .board-handle.se { cursor: nwse-resize } .board-handle.ne, .board-handle.sw { cursor: nesw-resize } .board-handle.n, .board-handle.s { cursor: ns-resize } .board-handle.e, .board-handle.w { cursor: ew-resize }
+circle.board-handle { cursor: move }
+.board-marquee { fill: var(--board-on); fill-opacity: .08; stroke: var(--board-on); stroke-width: 1 }
+.board-guide { stroke: var(--bs-pink); stroke-width: 1; stroke-dasharray: 4 3 }
+.board-hold { fill: var(--board-on); fill-opacity: .07; stroke: var(--board-on); stroke-width: 2 }
+.board-link-badge { cursor: pointer; color: var(--board-ui) } .board-link-badge circle { fill: var(--board-on) } .board-link-badge:hover circle { fill: var(--bs-ink) }
+.board-card-check { cursor: pointer }
+.board-text { position: absolute; transform-origin: 0 0; margin: 0; padding: 0; border: 0; outline: none; background: none; resize: none; overflow: hidden }
+.board-empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; color: var(--board-soft); font-size: 15px } .board-empty p { margin: 3px }
+
+.board-ui { position: absolute; background: var(--board-ui); border: 1px solid var(--board-line); border-radius: 12px; box-shadow: 0 3px 14px #00000014; padding: 4px; display: flex; gap: 2px }
+.board-tools { top: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 20px); overflow-x: auto }
+.board-tools i { width: 1px; margin: 5px 4px; background: var(--board-line); flex: none } .board-tools button { flex: none }
+.board-tools .board-card-btn { white-space: nowrap; padding: 0 11px }
+.board-style { top: 74px; left: 12px; flex-direction: column; gap: 9px; padding: 11px 12px; width: 178px }
+.board-row > span { display: block; font-size: 12px; color: var(--board-soft); margin-bottom: 4px }
+.board-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px }
+.board-ui .board-swatches button { min-width: 0; width: 21px; height: 21px; padding: 0; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--bs-ink) 22%, transparent) }
+.board-ui .board-swatches button.on { box-shadow: 0 0 0 2px var(--board-ui), 0 0 0 4px var(--board-on) }
+.board-ui .board-swatches .none { background: linear-gradient(to top right, transparent 46%, var(--bs-red) 46%, var(--bs-red) 54%, transparent 54%) }
+.board-choices { display: flex; gap: 2px } .board-ui .board-choices button { flex: 1; min-width: 0; height: 28px; padding: 0 }
+.board-selection { bottom: 14px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 20px); overflow-x: auto }
+.board-selection button { flex: none } .board-selection .board-link-btn { color: var(--board-on); font-weight: 600 }
+.board-linked span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.board-zoom { left: 12px; bottom: 14px } .board-ui.board-zoom button { min-width: 30px; height: 30px; padding: 0 } .board-ui.board-zoom .board-percent { min-width: 46px; font-size: 12.5px }
+.board-side { width: 300px; flex: none; overflow: auto; border-left: 1px solid var(--board-line); background: var(--board-ui); padding: 0 16px } .board-side > p { font-size: 12.5px; color: var(--board-soft) }
+.board-side .links-list { flex-direction: column; align-items: stretch } .board-side .link-open { flex: 1 } .board-side .link-add { justify-content: center }
+
+.boards-page { min-height: 100vh; padding: 24px clamp(16px, 4vw, 48px) } .boards-actions { display: flex; gap: 8px }
+.boards-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border: 1px solid var(--board-line); border-radius: 9px; background: var(--board-ui); font-size: 14px }
+.boards-actions .boards-new { background: #0c5a45; border-color: #0c5a45; color: #fff }
+.boards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; margin-top: 24px }
+.boards-grid article { position: relative } .boards-grid article > div { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px }
+.boards-grid article > div button { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--board-line); background: var(--board-ui) }
+.boards-open { width: 100%; text-align: left; display: grid; gap: 2px; border: 0; background: none; padding: 0 } .boards-open strong { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .boards-open small { color: var(--board-soft) }
+.board-preview { display: grid; place-items: center; aspect-ratio: 16/10; border: 1px solid var(--board-line); border-radius: 12px; background: var(--board-bg); color: var(--board-soft); overflow: hidden; margin-bottom: 6px } .board-preview svg { width: 100%; height: 100% } .board-preview > .lucide { width: 26px; height: 26px }
+.boards-open:hover .board-preview { border-color: var(--board-on) }
+.boards-message { display: grid; justify-items: center; gap: 4px; text-align: center; padding: 90px 20px; color: var(--board-soft) } .boards-message h3 { margin: 8px 0 0 } .boards-message p { margin: 0 }
+
+@media (max-width: 760px) {
+  .board-tools { left: 10px; transform: none } .board-style { top: auto; bottom: 62px; width: 170px } .board-selection { bottom: 60px; left: auto; right: 10px; transform: none; max-width: calc(100% - 200px) }
+  .board-side { position: absolute; inset: 50px 0 0 auto; z-index: 5 } .board-state { display: none }
+}
+.board-top .back-btn { flex: none }

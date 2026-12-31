@@ -38,7 +38,16 @@ const META: Record<string, ToolMeta> = {
   delete_specialized_template: { title: 'Delete template', risk: 'destructive', scope: 'templates' },
   delete_chat_session: { title: 'Delete Bip conversation', risk: 'destructive', scope: 'memory' },
   generate_image: { title: 'Generate image', risk: 'external', scope: 'images' },
-  edit_image: { title: 'Edit image', risk: 'external', scope: 'images' }
+  edit_image: { title: 'Edit image', risk: 'external', scope: 'images' },
+  create_board: { title: 'Create board', risk: 'write', scope: 'notes:write' },
+  draw_on_board: { title: 'Draw on board', risk: 'write', scope: 'notes:write' },
+  read_board: { title: 'Read board', risk: 'read', scope: 'notes:read' },
+  list_boards: { title: 'List boards', risk: 'read', scope: 'notes:read' },
+  delete_board: { title: 'Delete board', risk: 'destructive', scope: 'notes:write' },
+  link_items: { title: 'Link two items', risk: 'write', scope: 'notes:write' },
+  unlink_items: { title: 'Remove a link', risk: 'write', scope: 'notes:write' },
+  get_links: { title: 'Get links of an item', risk: 'read', scope: 'notes:read' },
+  search_everything: { title: 'Search everything', risk: 'read', scope: 'notes:read' }
 }
 
 /** How long a slow tool may block before it hands back a job id (Gemini cuts calls at ~8 s). */
@@ -48,7 +57,7 @@ export const MAX_BATCH_TASKS = 25
 
 function run(name: string) {
   return (ctx: ToolContext, args: Record<string, unknown>) =>
-    executeAgentTool(ctx.userId, name, args, { timezone: ctx.timezone, confirmed: ctx.confirmed })
+    executeAgentTool(ctx.userId, name, args, { timezone: ctx.timezone, confirmed: ctx.confirmed, scopes: ctx.scopes })
 }
 
 function asJob(name: string) {
