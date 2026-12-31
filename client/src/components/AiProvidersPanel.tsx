@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Cpu, KeyRound, Loader2, MessageSquare, Mic, Plus, RefreshCw, Server, Trash2, Volume2, X, Zap } from 'lucide-react'
 import { api, type AiCapability, type AiCatalogModel, type AiPreferences, type AiProvidersState } from '../services/api'
+import { AI_SERVICES } from '../services/ai-services'
 import { saveVoiceSettings } from '../services/robot-audio.service'
 import { SettingsCard, SettingsRow } from '../pages/settings/ui'
 
 const CAPABILITY_LABEL: Record<AiCapability, string> = { chat: 'chat', embedding: 'embedding', tts: 'voice', stt: 'dictation' }
-const COMPATIBLE_EXAMPLES = 'llama.cpp: http://localhost:8080/v1 · LM Studio: http://localhost:1234/v1 · vLLM: http://localhost:8000/v1 · Ollama: http://localhost:11434/v1 · Unsloth: the address and key it prints when it starts · Groq: https://api.groq.com/openai/v1 · Mistral: https://api.mistral.ai/v1 · DeepSeek: https://api.deepseek.com/v1 · OpenRouter: https://openrouter.ai/api/v1'
 
 /** Settings → AI providers: keys for any provider, "Fetch models", and which model does which job. */
 export function AiProvidersPanel({ onToast }: { onToast: (message: string) => void }) {
@@ -13,7 +13,7 @@ export function AiProvidersPanel({ onToast }: { onToast: (message: string) => vo
   const [error, setError] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState({ kind: 'openai_compatible', name: '', baseUrl: '', apiKey: '' })
+  const [form, setForm] = useState({ service: 'gemini', name: '', baseUrl: '', apiKey: '' })
   const [keyDraft, setKeyDraft] = useState<Record<string, string>>({})
   const [prefs, setPrefs] = useState<AiPreferences | null>(null)
   const [tests, setTests] = useState<Record<string, { ok: boolean; text: string } | 'running'>>({})
@@ -51,20 +51,24 @@ export function AiProvidersPanel({ onToast }: { onToast: (message: string) => vo
     }
   }
 
-  const kindInfo = state?.kinds.find(k => k.kind === form.kind)
+  const service = AI_SERVICES.find(s => s.id === form.service) ?? AI_SERVICES[0]
+  const kindInfo = state?.kinds.find(k => k.kind === service.kind)
+  const local = service.group === 'On your own computer'
+  const needsKey = !local
+  const needsAddress = local || service.kind === 'anthropic_compatible'
   const byCapability = (capability: AiCapability) => (state?.catalog || []).filter(m => m.capabilities.includes(capability))
   const dirty = useMemo(() => JSON.stringify(prefs) !== JSON.stringify(state?.preferences), [prefs, state?.preferences])
 
   async function addProvider() {
     const added = await run('add', () => api.addAiProvider({
-      kind: form.kind,
-      name: form.name.trim() || undefined,
+      kind: service.kind,
+      name: form.name.trim() || (service.baseUrl ? service.label : undefined),
       // Empty = default (local Ollama's address is resolved by the server).
-      baseUrl: form.baseUrl.trim() || null,
+      baseUrl: (needsAddress && form.baseUrl.trim()) || service.baseUrl || null,
       apiKey: form.apiKey.trim() || null
     }), 'Provider added. Its models were fetched.')
     if (!added) return // keep what was typed so it can be corrected
-    setForm({ kind: form.kind, name: '', baseUrl: '', apiKey: '' })
+    setForm({ service: form.service, name: '', baseUrl: '', apiKey: '' })
     setAdding(false)
   }
 
@@ -166,28 +170,32 @@ export function AiProvidersPanel({ onToast }: { onToast: (message: string) => vo
           <div className="ai-add">
             <div className="ai-add-grid">
               <label>Provider
-                <select className="setting-select" value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value, baseUrl: '' })}>
-                  {state.kinds.map(k => <option key={k.kind} value={k.kind}>{k.label}</option>)}
+                <select className="setting-select" value={form.service} onChange={e => setForm({ ...form, service: e.target.value, baseUrl: '' })}>
+                  {(['Popular', 'More services', 'On your own computer'] as const).map(group => (
+                    <optgroup key={group} label={group}>
+                      {AI_SERVICES.filter(s => s.group === group).map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                    </optgroup>
+                  ))}
                 </select>
               </label>
               <label>Name (optional)
-                <input className="setting-input" value={form.name} placeholder={kindInfo?.needsBaseUrl ? 'e.g. My llama.cpp' : kindInfo?.label} onChange={e => setForm({ ...form, name: e.target.value })}/>
+                <input className="setting-input" value={form.name} placeholder={service.id === 'custom' ? 'e.g. My server' : service.label} onChange={e => setForm({ ...form, name: e.target.value })}/>
               </label>
-              {(kindInfo?.needsBaseUrl || form.kind === 'ollama_local') && (
+              {needsAddress && (
                 <label className="wide">Server address
-                  <input className="setting-input" value={form.baseUrl} placeholder={kindInfo?.defaultBaseUrl || (form.kind === 'anthropic_compatible' ? 'https://api.example.com' : 'http://localhost:8080/v1')} onChange={e => setForm({ ...form, baseUrl: e.target.value })}/>
-                  {form.kind === 'openai_compatible' && <small>{COMPATIBLE_EXAMPLES}</small>}
+                  <input className="setting-input" value={form.baseUrl} placeholder={service.baseUrl || kindInfo?.defaultBaseUrl || (local ? 'http://localhost:8080/v1' : 'https://api.example.com')} onChange={e => setForm({ ...form, baseUrl: e.target.value })}/>
+                  {service.baseUrl && <small>Leave empty for the usual address.</small>}
                 </label>
               )}
-              {(kindInfo?.needsKey || form.kind === 'openai_compatible') && (
-                <label className="wide">API key{kindInfo?.needsKey ? '' : ' (only if your server asks for one)'}
+              {service.kind !== 'ollama_local' && (
+                <label className="wide">API key{needsKey ? '' : ' (only if your server asks for one)'}
                   <input className="setting-input" type="password" value={form.apiKey} placeholder="Paste the key" onChange={e => setForm({ ...form, apiKey: e.target.value })}/>
                 </label>
               )}
             </div>
             <div className="ai-add-actions">
               <button type="button" className="setting-toggle" onClick={() => setAdding(false)}>Cancel</button>
-              <button type="button" className="setting-toggle primary" disabled={busy === 'add'} onClick={() => void addProvider()}>{busy === 'add' ? <Loader2 size={15} className="spin"/> : <Plus size={15}/>} Add & fetch models</button>
+              <button type="button" className="setting-toggle primary" disabled={busy === 'add' || (needsKey && !form.apiKey.trim())} onClick={() => void addProvider()}>{busy === 'add' ? <Loader2 size={15} className="spin"/> : <Plus size={15}/>} Add & fetch models</button>
             </div>
           </div>
         ) : (
@@ -218,14 +226,14 @@ export function AiProvidersPanel({ onToast }: { onToast: (message: string) => vo
       </SettingsCard>
 
       <SettingsCard title="Embeddings" description="Power semantic search, Ask my notes, and the knowledge graph." icon={<Cpu size={16}/> }>
-        <SettingsRow label="Embedding model" description={prefs.embedding ? 'Changing this model re-indexes your notes.' : 'No model chosen: Muse searches by keywords only. Pick one to search by meaning.'}>
+        <SettingsRow label="Embedding model" description={'Finds notes, boards, tasks and events by meaning. Muse has its own model, which needs no provider. Changing it rebuilds the search index.'}>
           <div className="ai-default-control">
-            {modelSelect('embedding', prefs.embedding, ref => setPrefs({ ...prefs, embedding: ref }), 'None (keyword search)')}
-            <button type="button" className="setting-toggle" disabled={!prefs.embedding} onClick={() => void test(prefs.embedding, 'embedding')}>Test</button>
+            {modelSelect('embedding', prefs.embedding === 'builtin:local' ? null : prefs.embedding, ref => setPrefs({ ...prefs, embedding: ref }), 'Muse search model (built in)')}
+            <button type="button" className="setting-toggle" onClick={() => void test(prefs.embedding ?? 'builtin:local', 'embedding')}>Test</button>
           </div>
         </SettingsRow>
-        {testBadge(prefs.embedding, 'embedding')}
-        {state.reindex && (state.reindex.running || state.reindex.error) && <small className={state.reindex.error ? 'ai-error' : 'ai-muted'}>{state.reindex.running ? <><Loader2 size={12} className="spin"/> Re-indexing notes: {state.reindex.done}/{state.reindex.total}</> : `Re-index finished with problems: ${state.reindex.error}`}</small>}
+        {testBadge(prefs.embedding ?? 'builtin:local', 'embedding')}
+        {state.reindex && (state.reindex.running || state.reindex.error) && <small className={state.reindex.error ? 'ai-error' : 'ai-muted'}>{state.reindex.running ? <><Loader2 size={12} className="spin"/> Rebuilding the search index: {state.reindex.done}/{state.reindex.total}</> : `Re-index finished with problems: ${state.reindex.error}`}</small>}
       </SettingsCard>
 
       <SettingsCard title="Read aloud" description="Choose the voice model Bip uses for spoken replies and reading notes." icon={<Volume2 size={16}/> }>
