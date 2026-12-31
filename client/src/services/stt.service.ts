@@ -9,6 +9,8 @@ declare global {
   }
 }
 
+const NOTHING_HEARD = 'Muse did not hear anything. Check your microphone and its volume, then try again.'
+
 class STTService {
   private recognition: any = null
   private state: STTState = 'idle'
@@ -102,7 +104,14 @@ class STTService {
     const engine = settings.sttEngine || 'gemini'
 
     if (engine === 'gemini') {
-      return this.startGeminiRecording(options)
+      if (!this.hasNativeSupport()) return this.startGeminiRecording(options)
+      // Ask first: without a model on the server, what was said would be lost.
+      void this.serverCanTranscribe().then(can => {
+        if (!this.isListeningActive || this.currentOptions !== options) return // stopped meanwhile
+        if (can) this.startGeminiRecording(options)
+        else this.startNativeListening(options)
+      })
+      return true
     }
 
     if (this.hasNativeSupport()) {
@@ -110,6 +119,16 @@ class STTService {
     }
 
     return this.startGeminiRecording(options)
+  }
+
+  private async serverCanTranscribe(): Promise<boolean> {
+    try {
+      const { preferences } = await api.aiProviders()
+      if (preferences.stt) return preferences.stt !== 'builtin:browser'
+      return (await api.getSettings()).hasGeminiKey
+    } catch {
+      return true // the recording reports what is wrong
+    }
   }
 
   public getAccumulatedText(): string {
@@ -125,7 +144,9 @@ class STTService {
     if (timeoutMs > 0) {
       this.silenceTimer = window.setTimeout(() => {
         if (this.state === 'listening') {
+          const heard = this.accumulatedFinalText || this.mediaRecorder?.state === 'recording'
           this.stopListening()
+          if (!heard) this.currentOptions.onError?.(NOTHING_HEARD)
         }
       }, timeoutMs)
     }
@@ -196,7 +217,9 @@ class STTService {
           options.onError?.('Microphone access was denied. Please allow microphone permissions in your browser.')
         } else {
           this.setState('error')
-          options.onError?.(`Speech recognition error: ${event.error}`)
+          options.onError?.(event.error === 'network' || event.error === 'service-not-allowed'
+            ? 'This browser could not reach its speech service. Choose a dictation model in Settings → AI providers, or use Chrome or Edge.'
+            : event.error === 'audio-capture' ? 'No microphone was found.' : `Speech recognition error: ${event.error}`)
         }
       }
 
@@ -353,6 +376,8 @@ class STTService {
               options.onFinal?.(this.accumulatedFinalText)
               options.onComplete?.(this.accumulatedFinalText)
               robotAudio.play('success')
+            } else {
+              options.onError?.(NOTHING_HEARD)
             }
           } catch (err: any) {
             console.error('[STT Gemini] Server transcription error:', err)
