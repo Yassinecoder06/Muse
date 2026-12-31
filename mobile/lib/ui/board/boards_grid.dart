@@ -77,7 +77,7 @@ class _BoardsGridState extends State<BoardsGrid> {
                             final elements = [...?read.data?.take(250)];
                             if (elements.isEmpty) return Icon(Icons.draw_outlined, size: 30, color: scheme.onSurfaceVariant);
                             final area = boundsOf(elements);
-                            return RepaintBoundary(child: CustomPaint(painter: BoardPainter(elements: () => elements, camera: (size) => Camera.fit(area, Offset.zero & size, padding: 12, maxZoom: 1), look: look, repaint: _pictures)));
+                            return RepaintBoundary(child: CustomPaint(painter: BoardPainter(elements: () => elements, camera: (size) => Camera.fit(area, Offset.zero & size, padding: 12, minZoom: .001, maxZoom: 1), look: look, repaint: _pictures)));
                           },
                         ),
                       ),

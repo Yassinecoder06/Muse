@@ -95,7 +95,12 @@ class MainActivity : FlutterActivity() {
                         send.clipData = ClipData.newRawUri(null, uri) // shows it in the share menu
                         result.success(open(Intent.createChooser(send, null)))
                     }
-                    "forgetShared" -> result.success(File(cacheDir, "shared").deleteRecursively())
+                    "forgetPictures" -> {
+                        // The picker leaves its copies here: scaled_…, camera files, and one folder per picture.
+                        val copy = Regex("scaled_.*|.*\\.(jpe?g|png|webp|gif|heic)|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", RegexOption.IGNORE_CASE)
+                        cacheDir.listFiles()?.filter { copy.matches(it.name) || it.name == "shared" && call.argument<Boolean>("shared") == true }?.forEach { it.deleteRecursively() }
+                        result.success(true)
+                    }
                     "soundName" -> result.success(
                         try { RingtoneManager.getRingtone(this@MainActivity, Uri.parse(call.arguments as String))?.getTitle(this@MainActivity) } catch (e: Exception) { null }
                     )

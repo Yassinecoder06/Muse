@@ -295,6 +295,8 @@ class BoardScreenState extends State<BoardScreen> with WidgetsBindingObserver, T
       messenger.showSnackBar(SnackBar(content: Text(e.status == 0 ? 'Pictures need a connection to Muse. Everything else works without one.' : e.message)));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('The picture could not be added.')));
+    } finally {
+      unawaited(Phone.call<bool>('forgetPictures', {'shared': false}));
     }
   }
 

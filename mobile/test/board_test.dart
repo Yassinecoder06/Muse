@@ -159,4 +159,11 @@ void main() {
     await store.signOut();
     expect(await store.db.elements('b'), isEmpty);
   });
+
+  test('a small preview shows all of a very large board', () {
+    const area = Rect.fromLTWH(-3000, 0, 9000, 30000), view = Rect.fromLTWH(0, 0, 160, 130);
+    final shown = Camera.fit(area, view, padding: 12, minZoom: .001).rectToScreen(area);
+    expect(insideOf(shown, view), true);
+    expect(Camera.fit(area, view).zoom, Camera.minZoom, reason: 'fingers can still zoom from here');
+  });
 }

@@ -25,7 +25,7 @@ class Camera {
     return Camera(at - toWorld(at) * z, z);
   }
 
-  static Camera fit(Rect? area, Rect view, {double padding = 28, double maxZoom = 1.25}) {
+  static Camera fit(Rect? area, Rect view, {double padding = 28, double minZoom = Camera.minZoom, double maxZoom = 1.25}) {
     if (area == null) return Camera(view.center, 1);
     final z = min(max(view.width - padding * 2, 1) / max(area.width, 1), max(view.height - padding * 2, 1) / max(area.height, 1)).clamp(minZoom, maxZoom).toDouble();
     return Camera(view.center - area.center * z, z);
